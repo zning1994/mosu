@@ -57,7 +57,9 @@ const markCache = new Map<string, Decoration>()
 function markDeco(cls: string): Decoration {
   let deco = markCache.get(cls)
   if (!deco) {
-    deco = Decoration.mark({ class: cls })
+    // Keep replacement widgets for boundary pipes inside the cell mark.
+    // In a compact empty cell the pipe is the entire range.
+    deco = Decoration.mark({ class: cls, inclusive: cls.startsWith('cm-mosu-td') })
     markCache.set(cls, deco)
   }
   return deco
@@ -322,8 +324,7 @@ function handleNode(b: Builder, node: SyntaxNodeRef, clip: { from: number; to: n
 /**
  * 表格行。
  *
- * 呈现方案见 ./tables.ts 开头：靠 CSS 匿名表格盒，没有 widget、没有第二状态。
- * 这里只负责挂类名和处理竖线。
+ * A BlockWrapper owns the table box. These decorations only style its rows and cells.
  *
  * 竖线的显形规则是**整张表一起**，不是按行 —— 局部显形会让那一行脱出匿名
  * 表格盒，一张表当场劈成两张、列宽分家，比整体切换刺眼得多。
@@ -369,8 +370,7 @@ function handlePipe(b: Builder, node: SyntaxNodeRef, row: SyntaxNode): void {
 /**
  * 分隔行（`| --- | :---: |`）在显形时也得摆成表格行。
  *
- * 不这么做的话，它会以一个普通块级行的身份卡在表头和数据行中间，
- * 把匿名表格盒**截成两张表** —— 表头和正文的列宽当场分家。
+ * A normal block here would create an anonymous cell across the delimiter row.
  * 隐藏它是块级装饰的事（见 blocks.ts），这里只管它露出来的时候。
  */
 function handleDelimiterRow(b: Builder, node: SyntaxNodeRef): void {

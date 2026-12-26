@@ -6,7 +6,7 @@
  * ViewPlugin** —— 视口计算需要提前拿到它们。build.ts 里那套走的是 ViewPlugin，
  * 只能做不跨行的行内装饰。
  *
- * 目前用它来藏围栏代码块的 ``` 行。M2 的表格 widget 会复用同一套机制。
+ * Table wrappers and block replacements share one syntax tree traversal.
  *
  * 代价要说清楚：StateField 拿不到视口，只能遍历整棵语法树。代码围栏在文档里
  * 数量有限，暂时不构成问题；等块级装饰的种类多起来（表格、公式、图表），
@@ -15,7 +15,13 @@
 import { syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state'
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import {
+  BlockWrapper,
+  Decoration,
+  EditorView,
+  WidgetType,
+  type DecorationSet,
+} from '@codemirror/view'
 import {
   BLOCK_NODES,
   MATH_NODES,
@@ -49,6 +55,22 @@ import { delimiterRowOf, tableIsActive } from './tables.js'
  */
 const HIDE_LINE = Decoration.replace({ block: true })
 
+// A default block replacement would create an anonymous row and cell.
+class HiddenDelimiter extends WidgetType {
+  override get estimatedHeight(): number {
+    return 0
+  }
+
+  toDOM(): HTMLElement {
+    const placeholder = document.createElement('div')
+    placeholder.hidden = true
+    return placeholder
+  }
+}
+
+const HIDE_DELIMITER = Decoration.replace({ block: true, widget: new HiddenDelimiter() })
+const TABLE = BlockWrapper.create({ tagName: 'div', attributes: { class: 'cm-mosu-table' } })
+
 /** 代码块首行的行装饰 —— 给语言选择器提供定位参照（position: relative）。 */
 const CODE_FIRST_LINE = Decoration.line({ class: 'cm-mosu-code-first' })
 
@@ -80,8 +102,7 @@ function langPicker(info: string): Decoration {
  * 它是纯语法噪声：既不是内容，也不像围栏那样是「删掉块的唯一抓手」——
  * 表格没了分隔行就不再是表格，用户想拆表直接删行即可。
  *
- * 光标进入表格时整条露出来（跟围栏代码块同一条规则）。露出来之后它由
- * build.ts 摆成一个正常的表格行，否则它会以块级行的身份把匿名表格盒截成两张。
+ * The active delimiter is a regular table row, styled by build.ts.
  *
  * 隐藏范围往前合并（吃掉上一行的换行符），理由见 HIDE_LINE 的说明。
  * 分隔行必定跟在表头行后面，`from > 0` 恒成立，不存在文档开头那个退化情形。
@@ -99,7 +120,7 @@ function hideDelimiterRow(
   const line = state.doc.lineAt(row.from)
   // 表头行是必须的，分隔行不可能是文档第一行；真遇上了（解析器容错）就不藏
   if (line.from === 0) return
-  ranges.push(HIDE_LINE.range(line.from - 1, line.to))
+  ranges.push(HIDE_DELIMITER.range(line.from - 1, line.to))
 }
 
 /**
@@ -175,8 +196,9 @@ function renderDiagram(
   )
 }
 
-function computeBlockDecorations(state: EditorState): DecorationSet {
+function computeBlockLayout(state: EditorState) {
   const ranges: Range<Decoration>[] = []
+  const tables: Range<BlockWrapper>[] = []
   const doc = state.doc
   const tree = syntaxTree(state)
 
@@ -186,6 +208,8 @@ function computeBlockDecorations(state: EditorState): DecorationSet {
   tree.iterate({
     enter(node) {
       if (node.name === TABLE_NODES.table) {
+        // Containers such as block quotes may precede the first pipe.
+        tables.push(TABLE.range(doc.lineAt(node.from).from, node.to))
         hideDelimiterRow(state, node.node, ranges)
         return
       }
@@ -242,17 +266,25 @@ function computeBlockDecorations(state: EditorState): DecorationSet {
     },
   })
 
-  return Decoration.set(ranges, true)
+  return { decorations: Decoration.set(ranges, true), tables: BlockWrapper.set(tables) }
 }
 
-const blockDecorations = StateField.define<DecorationSet>({
-  create: computeBlockDecorations,
+function computeBlockDecorations(state: EditorState): DecorationSet {
+  return computeBlockLayout(state).decorations
+}
+
+const blockDecorations = StateField.define<ReturnType<typeof computeBlockLayout>>({
+  create: computeBlockLayout,
   update(value, tr) {
     // 选区变化也要重算：光标进出代码块决定围栏藏不藏
-    if (!tr.docChanged && !tr.selection) return value.map(tr.changes)
-    return computeBlockDecorations(tr.state)
+    if (!tr.docChanged && !tr.selection && syntaxTree(tr.startState) === syntaxTree(tr.state))
+      return value
+    return computeBlockLayout(tr.state)
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => [
+    EditorView.decorations.from(field, (value) => value.decorations),
+    EditorView.blockWrappers.from(field, (value) => value.tables),
+  ],
 })
 
 export function blockPreview(): Extension {

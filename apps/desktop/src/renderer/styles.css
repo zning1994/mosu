@@ -35,6 +35,7 @@ body {
 .status-bar {
   display: flex;
   align-items: center;
+  white-space: nowrap;
   gap: 12px;
   padding: 4px 12px;
   border-top: 1px solid var(--mosu-border);
@@ -47,6 +48,25 @@ body {
 
 .status-spacer {
   flex: 1;
+}
+
+.status-meta,
+.status-stats {
+  flex: none;
+  max-width: 23%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 680px) {
+  .status-bar {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .status-bar .status-mode {
+    padding-inline: 5px;
+  }
 }
 
 .status-name {
@@ -103,7 +123,8 @@ body {
 .editor-column {
   order: 1;
   flex: 1;
-  min-width: 0;
+  /* Let the panels share the shortfall before the text column collapses. */
+  min-width: min(248px, 100%);
   display: flex;
   flex-direction: column;
 }
@@ -189,9 +210,9 @@ body {
 /* —— 文件树 —— */
 
 .mosu-files {
-  flex: none;
+  flex: 0 1 auto;
   width: 240px;
-  min-width: 160px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--mosu-border);
@@ -372,9 +393,9 @@ body {
  */
 .mosu-search {
   order: 0;
-  flex: none;
+  flex: 0 1 auto;
   width: 300px;
-  min-width: 200px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--mosu-border);
@@ -504,7 +525,8 @@ body {
 .mosu-outline {
   /* 宽度由 JS 按偏好设，这里只给个兜底（面板在 JS 跑起来之前就在 DOM 里） */
   width: 240px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   /* 拖拽把手是 absolute 的，需要一个定位参照 */
@@ -579,6 +601,7 @@ body {
 .mosu-outline__tools,
 .mosu-outline__levels {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 0 12px 6px;
   flex: none;

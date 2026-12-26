@@ -31,7 +31,7 @@
  * 另外两个症状随之消失 —— 不需要分别去治。
  */
 import { EditorView, ViewPlugin, type PluginValue, type ViewUpdate } from '@codemirror/view'
-import type { Extension } from '@codemirror/state'
+import { Transaction, type Extension } from '@codemirror/state'
 
 export const CODE_LINE_CLASS = 'cm-mosu-code-block'
 
@@ -94,7 +94,8 @@ class CodeBlockScroll implements PluginValue {
   update(update: ViewUpdate): void {
     // 视口变化也要跟：换行导致代码块重新渲染时，DOM 元素是新的，
     // scrollLeft 会归零，而光标还在原处
-    if (update.docChanged || update.selectionSet || update.viewportChanged) this.follow()
+    // A resize can move the caret offscreen without changing the visible document ranges.
+    if (update.geometryChanged || update.selectionSet || update.viewportChanged) this.follow()
   }
 
   /**
@@ -143,14 +144,7 @@ class CodeBlockScroll implements PluginValue {
     this.apply(blockLines(source), source.scrollLeft, source)
   }
 
-  /**
-   * 把一个代码块里的所有行对齐到同一个 `scrollLeft`。
-   *
-   * 改完顺手让 CodeMirror 重新测量一次：选区与插入符是 `drawSelection` 画在
-   * 独立图层上的绝对定位元素，而这次滚动发生在它的测量之后。实测下来 CM 的
-   * 坐标模型**是**认 `line.scrollLeft` 的（插入符位置一直正确），
-   * 所以这一下不是必需的，但它让「滚动 → 重绘」这条链路不依赖时序巧合。
-   */
+  /** Synchronize horizontal offsets within one block. */
   private apply(lines: readonly HTMLElement[], left: number, exclude?: HTMLElement): void {
     this.syncing = true
     let moved = false
@@ -160,7 +154,20 @@ class CodeBlockScroll implements PluginValue {
         moved = true
       }
     }
-    if (moved) this.view.requestMeasure()
+    if (moved && !exclude) {
+      // drawSelection measured before this write. A bare requestMeasure does
+      // not invalidate its layers. Refresh the same selection after the write
+      // phase, without recording history or pulling a manual scroll back.
+      const { view } = this
+      const state = view.state
+      queueMicrotask(() => {
+        if (view.state !== state || !view.dom.isConnected || view.compositionStarted) return
+        view.dispatch({
+          selection: state.selection,
+          annotations: Transaction.addToHistory.of(false),
+        })
+      })
+    }
     requestAnimationFrame(() => {
       this.syncing = false
     })

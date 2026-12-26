@@ -21,6 +21,7 @@ import {
   type MarkdownDialect,
   type OutlineItem,
 } from '@mosu/markdown'
+import { createSearchPanel, replaceExpanded } from './search-panel.js'
 import { codeBlockScrollSync } from './code-block.js'
 import { DEFAULT_FORMAT_KEYS, currentHeadingLevel, mosuCommands } from './commands.js'
 import {
@@ -156,7 +157,8 @@ export class MosuEditor {
       imageInsertion(),
       richTextPaste(),
       codeBlockScrollSync(),
-      search({ top: true }),
+      search({ top: true, createPanel: createSearchPanel }),
+      replaceExpanded,
       // 正文必须自动折行 —— 这是散文编辑器，不是代码编辑器
       EditorView.lineWrapping,
       drawSelection(),
@@ -268,10 +270,13 @@ export class MosuEditor {
   }
 
   private contentAttributes(): Extension {
-    return EditorView.contentAttributes.of({
-      spellcheck: 'true',
-      'aria-label': this.labels.editor,
-    })
+    return [
+      EditorState.phrases.of(this.labels.phrases ?? {}),
+      EditorView.contentAttributes.of({
+        spellcheck: 'true',
+        'aria-label': this.labels.editor,
+      }),
+    ]
   }
 
   /** 换掉编辑区里那几条可见文字（宿主换界面语言时调用）。整份替换。 */

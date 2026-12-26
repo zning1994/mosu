@@ -5,20 +5,8 @@
  * 单元格切分与对齐，块级装饰（blocks.ts，走 StateField）需要找到分隔行。
  * 逻辑写两遍必然走样。
  *
- * ## 呈现方案：CSS 匿名表格盒
- *
- * 没有 widget，没有第二状态 —— 表格**仍然是文本**，只是靠 CSS 摆成表格的样子：
- *
- * - 每个表格行的 `.cm-line` 挂 `display: table-row`；
- * - 行内每个单元格挂 `display: table-cell`。
- *
- * `.cm-content` 不是 `display: table`，但 CSS 2.1 规定：非表格父元素下**连续的**
- * `table-row` 子元素会被自动包进一个匿名表格盒。这正好是我们要的语义 ——
- * 连续的表格行自成一张表，中间夹一行普通段落就自然断成两张。
- * 跟代码块横向滚动同步靠 DOM 相邻关系是同一个路子，不额外打标记。
- *
- * 这样做的收益是列宽由浏览器按内容算，跟真表格一致；
- * 代价是**必须避免行结构被破坏**，所以分隔行的隐藏要走块级装饰（见 blocks.ts）。
+ * One CodeMirror BlockWrapper per table keeps all rows in one CSS table.
+ * Each cell remains a mark on the original text. See blocks.ts and build.ts.
  *
  * ## 单元格怎么切
  *
@@ -162,8 +150,7 @@ export function alignmentsOf(state: EditorState, table: SyntaxNode): ColumnAlign
 /**
  * 光标是否落在这张表里（闭区间，跟行内元素的显形规则保持一致）。
  *
- * 判定粒度是**整张表**而不是单行 —— 局部显形会让那一行脱出匿名表格盒，
- * 把一张表劈成两张，列宽当场分家，比整体切换刺眼得多。
+ * Reveal all rows together to keep the delimiter and cell markers in sync.
  */
 export function tableIsActive(state: EditorState, table: SyntaxNode): boolean {
   for (const range of state.selection.ranges) {

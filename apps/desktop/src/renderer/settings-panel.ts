@@ -204,7 +204,10 @@ export class SettingsPanel {
     this.closeEl.setAttribute('aria-label', t('settings.close'))
     this.resetEl.textContent = t('settings.reset')
     this.hintEl.textContent = t('settings.hint')
-    if (this.isOpen()) this.render()
+    if (this.isOpen()) {
+      this.render()
+      this.body.querySelector<HTMLSelectElement>('select[name=language]')?.focus()
+    }
   }
 
   /**
@@ -235,6 +238,7 @@ export class SettingsPanel {
           this.options.language(),
           (value) => this.options.selectLanguage(value as LanguageSetting),
           t('settings.language.hint'),
+          'language',
         ),
       ]),
       this.section(t('settings.section.editor'), [
@@ -451,8 +455,10 @@ export class SettingsPanel {
     current: string,
     onChange: (value: string) => Promise<void>,
     note = '',
+    name?: string,
   ): HTMLElement {
     const select = document.createElement('select')
+    if (name) select.name = name
     select.className = 'mosu-settings__control'
     for (const [value, text] of options) {
       const option = document.createElement('option')

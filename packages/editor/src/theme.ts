@@ -21,12 +21,126 @@ export const baseTheme = EditorView.theme({
     fontSize: v('font-size', '16px'),
     height: '100%',
   },
+  '.cm-panels-top:has(.mosu-find)': { borderColor: v('border', '#d0d7de') },
+  '.cm-panel.cm-search.mosu-find': {
+    containerType: 'inline-size',
+    padding: 0,
+    color: v('fg', '#24292f'),
+    backgroundColor: v('bg', '#fff'),
+    fontFamily: 'system-ui, sans-serif',
+    fontSize: '13px',
+    lineHeight: '1.4',
+  },
+  '.mosu-find-layout': {
+    display: 'grid',
+    gridTemplateColumns: '28px minmax(0, 1fr) auto 28px',
+    gridTemplateAreas: '"expand field tools close" ". replace actions ."',
+    alignItems: 'center',
+    columnGap: '6px',
+    padding: '8px',
+    maxWidth: '760px',
+    margin: 'auto',
+  },
+  '.mosu-find [hidden]': { display: 'none' },
+  '.mosu-find [data-action=expand]': { gridArea: 'expand' },
+  '.mosu-find [data-action=expand][aria-expanded=true] svg': { transform: 'rotate(90deg)' },
+  '.mosu-find [data-action=close]': { gridArea: 'close' },
+  '.mosu-find.cm-search [data-action=wholeWord]': {
+    textDecoration: 'underline',
+    textUnderlineOffset: '3px',
+  },
+  '.mosu-find.cm-search [data-action=prev]': {
+    marginLeft: '6px',
+    boxShadow: '-7px 0 0 -6px ' + v('border', '#d0d7de'),
+  },
+  '.mosu-find-field': { gridArea: 'field', display: 'flex', alignItems: 'center' },
+  '.mosu-find-field, .mosu-find.cm-search input[name=replace]': {
+    border: '1px solid ' + v('border', '#d0d7de'),
+    borderRadius: '6px',
+    minWidth: 0,
+    backgroundColor: v('bg', '#fff'),
+  },
+  '.mosu-find-field:focus-within, .mosu-find input[name=replace]:focus': {
+    borderColor: v('accent', '#0969da'),
+    boxShadow: '0 0 0 1px ' + v('accent', '#0969da'),
+  },
+  '.mosu-find-field [role=status]': {
+    fontSize: '12px',
+    color: v('fg-muted', '#69717b'),
+    paddingRight: '7px',
+    fontVariantNumeric: 'tabular-nums',
+    flexShrink: 0,
+  },
+  '.mosu-find-field input[aria-invalid=true] + span': { color: v('danger', '#cf222e') },
+  '.mosu-find.cm-search input, .mosu-find.cm-search button': {
+    boxSizing: 'border-box',
+    color: 'inherit',
+    background: 'transparent',
+    font: 'inherit',
+    margin: 0,
+    padding: '0 6px',
+    border: 'none',
+    height: '28px',
+    minWidth: 0,
+  },
+  '.mosu-find.cm-search input': { width: '100%', outline: 'none' },
+  '.mosu-find.cm-search input[name=replace]': {
+    gridArea: 'replace',
+    height: '30px',
+    marginTop: '7px',
+  },
+  '.mosu-find-actions, .mosu-find-tools': { display: 'flex', alignItems: 'center', gap: '2px' },
+  '.mosu-find-tools': { gridArea: 'tools' },
+  '.mosu-find-actions': { gridArea: 'actions', marginTop: '7px', gap: '6px' },
+  '.mosu-find.cm-search button': {
+    borderRadius: '5px',
+    minWidth: '28px',
+    whiteSpace: 'nowrap',
+    cursor: 'pointer',
+  },
+  '.mosu-find.cm-search button:disabled': { opacity: 0.45, cursor: 'default' },
+  '.mosu-find.cm-search button:enabled:hover, .mosu-find .mosu-find-actions button': {
+    backgroundColor: v('code-bg', '#f0f2f4'),
+  },
+  '.mosu-find.cm-search button:focus-visible': {
+    outline: '2px solid ' + v('accent', '#0969da'),
+  },
+  '.mosu-find.cm-search button[aria-pressed=true], .mosu-find .mosu-find-actions button:enabled:hover':
+    {
+      backgroundColor: 'color-mix(in srgb, ' + v('accent', '#0969da') + ' 14%, transparent)',
+      color: v('accent', '#0969da'),
+    },
+  '.mosu-find button svg': {
+    display: 'block',
+    width: '16px',
+    height: '16px',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '1.6',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  },
+  '@container (max-width: 540px)': {
+    '.mosu-find-layout': {
+      gridTemplateColumns: '28px minmax(0,1fr) 28px',
+      gridTemplateAreas:
+        '"expand field close" "tools tools tools" "replace replace replace" "actions actions actions"',
+      columnGap: '3px',
+      padding: '6px',
+    },
+    '.mosu-find-tools': { marginTop: '6px', justifyContent: 'space-between', flexWrap: 'wrap' },
+    '.mosu-find-actions': { justifyContent: 'end', flexWrap: 'wrap' },
+    '.mosu-find-field:has(input[aria-invalid=true])': { flexWrap: 'wrap' },
+    '.mosu-find-field input[aria-invalid=true] + span': { flexShrink: 1, padding: '0 6px 4px' },
+  },
   '.cm-scroller': {
     fontFamily: v('font-body', 'system-ui, -apple-system, "PingFang SC", sans-serif'),
     lineHeight: v('line-height', '1.7'),
     overflow: 'auto',
   },
   '.cm-content': {
+    // A non-wrapping code line must not set the flex item's minimum width.
+    minWidth: '0',
     maxWidth: v('content-width', '42em'),
     margin: '0 auto',
     padding: '3rem 1.5rem 40vh 1.5rem',
@@ -114,7 +228,7 @@ export const baseTheme = EditorView.theme({
   // —— 块级 ——
   '.cm-mosu-quote': {
     borderLeft: `3px solid ${v('border', '#d0d7de')}`,
-    paddingLeft: '1em',
+    paddingLeft: v('font-size', '16px'),
     color: v('fg-muted', '#6e7781'),
   },
   '.cm-mosu-code-block': {
@@ -156,7 +270,11 @@ export const baseTheme = EditorView.theme({
     position: 'relative',
     borderTop: '0.9em solid transparent',
     backgroundClip: 'padding-box',
-    paddingTop: '0.4em',
+    // Reserve a separate band for the picker, even on very long first lines.
+    paddingTop: '1.7em',
+  },
+  '@media print': {
+    '.cm-mosu-code-first': { paddingTop: '0.4em' },
   },
   '.cm-mosu-code-block:not(:has(+ .cm-mosu-code-block))': {
     borderBottom: '0.9em solid transparent',
@@ -169,6 +287,8 @@ export const baseTheme = EditorView.theme({
     position: 'absolute',
     top: '0.1em',
     right: '0.4em',
+    fieldSizing: 'content',
+    maxWidth: 'calc(100% - 0.8em)',
     zIndex: '1',
     appearance: 'none',
     border: '1px solid transparent',
@@ -192,10 +312,8 @@ export const baseTheme = EditorView.theme({
   },
   // —— 表格 ——
   //
-  // 没有 widget、没有第二状态：表格仍然是文本，只是靠 CSS 摆成表格的样子。
-  // `.cm-content` 不是 display:table，但 CSS 2.1 规定非表格父元素下**连续的**
-  // table-row 会被自动包进一个匿名表格盒 —— 于是连续的表格行自成一张表，
-  // 中间夹一行普通段落就自然断开。详见 live-preview/tables.ts 的说明。
+  // Keep one column layout even when Chromium replaces rows incrementally.
+  '.cm-mosu-table': { display: 'table', maxWidth: '100%' },
   '.cm-mosu-tr': { display: 'table-row' },
   '.cm-mosu-td': {
     display: 'table-cell',
@@ -206,7 +324,7 @@ export const baseTheme = EditorView.theme({
     //
     // 原先这里是 `white-space: pre`，理由是「一折，列宽就失去参考意义」。
     // 那个取舍在真实长内容面前站不住：`pre` 让每列的**最小内容宽度**等于它
-    // 最长那格的整行长度，而匿名表格盒是收缩到适应的 —— 最小宽度大于可用
+    // 最长那格的整行长度，而表格盒是收缩到适应的 —— 最小宽度大于可用
     // 宽度时，表就一路撑出视口。实测五列长内容的表把滚动区撑宽 7700px，
     // 右侧三列完全看不见，而横向滚动带不回来（滚的是整个编辑区，不是表）。
     // 列宽失真只是不好看，列看不见是功能没了。
@@ -224,7 +342,7 @@ export const baseTheme = EditorView.theme({
     borderBottom: `2px solid ${v('border-strong', '#afb8c1')}`,
   },
   // 分隔行平时是藏起来的（blocks.ts）；光标进表格时露出来，
-  // 此刻它也必须是表格行，否则匿名表格盒会被它截成两张，列宽当场分家
+  // Preserve the same cell structure while editing.
   '.cm-mosu-tr-delim .cm-mosu-td': {
     color: v('marker-fg', '#b0b6bd'),
     padding: '0 0.7em',
@@ -292,6 +410,11 @@ export const baseTheme = EditorView.theme({
 
   '.cm-selectionBackground, ::selection': { backgroundColor: v('selection', '#b4d5fe') },
   '.cm-focused .cm-selectionBackground': { backgroundColor: v('selection', '#b4d5fe') },
+  // Opaque code backgrounds cover drawSelection's layer. Restore the native
+  // highlight for the primary selection, including nested syntax tokens.
+  '.cm-line.cm-mosu-code-block::selection, .cm-line.cm-mosu-code-block ::selection': {
+    backgroundColor: `${v('selection', '#b4d5fe')} !important`,
+  },
 
   // —— 专注模式 ——
   // 用 opacity 而不是把前景色调淡：文档里有代码块底色、表格边框、图片、

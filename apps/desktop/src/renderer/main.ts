@@ -90,6 +90,7 @@ function applyStatus(status: EditorStatus): void {
     line: status.stats.line,
     column: status.stats.column,
   })
+  statusStats.title = statusStats.textContent
   statusMode.textContent = t(status.sourceMode ? 'status.sourceMode' : 'status.livePreview')
   statusMode.setAttribute('aria-pressed', String(status.sourceMode))
   renderModeStatus()
@@ -227,6 +228,7 @@ function render(): void {
   if (state.readOnly) bits.push(t('status.readonly'))
   if (state.deleted) bits.push(t('status.deleted'))
   statusMeta.textContent = bits.join(' · ')
+  statusMeta.title = statusMeta.textContent
 
   document.title = `${state.dirty ? '● ' : ''}${state.name} — Mosu`
   files.setActive(state.path)
@@ -837,8 +839,9 @@ function retranslateAll(): void {
   quickOpen.retranslate()
   search.retranslate()
   files.retranslate()
-  settings.retranslate()
   for (const tab of tabs.all()) tab.editor.setLabels(editorLabels())
+  // Rebuild the active settings control after CodeMirror remounts its panels.
+  settings.retranslate()
   tabs.retranslate()
   applyStatus(activeEditor().status())
   render()
@@ -848,6 +851,32 @@ function retranslateAll(): void {
 function editorLabels(): EditorLabels {
   return {
     editor: t('editor.label'),
+    phrases: {
+      Find: t('editor.search.find'),
+      'Replace with': t('editor.search.replacement'),
+      'Show replace': t('editor.search.show'),
+      'Hide replace': t('editor.search.hide'),
+      'Previous match': t('editor.search.previous'),
+      'Next match': t('editor.search.next'),
+      'Select all matches': t('editor.search.select'),
+      All: t('editor.search.all'),
+      Replace: t('editor.search.replace'),
+      'Replace all': t('editor.search.replaceAll'),
+      'No matches': t('editor.search.none'),
+      '$ match': t('editor.search.one'),
+      '$ matches': t('editor.search.many'),
+      'current match': t('editor.search.current'),
+      'on line': t('editor.search.line'),
+      'replaced match on line $': t('editor.search.replaced'),
+      'replaced $ matches': t('editor.search.replacedAll'),
+      'Go to line': t('editor.search.goto'),
+      go: t('editor.search.go'),
+      'Match case': t('panel.search.caseSensitive'),
+      'Whole word': t('panel.search.wholeWord'),
+      'Regular expression': t('panel.search.regex'),
+      'Invalid regular expression': t('panel.search.badRegex'),
+      'Close search': t('panel.search.close'),
+    },
     codeLanguage: t('editor.codeLanguage'),
     plainText: t('editor.codeLanguage.plain'),
     taskDone: t('editor.task.done'),

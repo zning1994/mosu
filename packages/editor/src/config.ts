@@ -38,11 +38,10 @@ export type ImageSink = (image: PastedImage) => Promise<string>
  * 内核不认识宿主的文案表（原则 P3：内核不依赖 Electron，也不该依赖某个特定的
  * i18n 方案），所以走注入。默认值是英文而不是中文 —— 一个直接拿这个包去嵌
  * 网页的人，拿到英文比拿到中文更可能看得懂。
- *
- * 只有六条，用不着上一整套消息机制。真到了插件也要贡献界面文案那一天
- * （M5），这里会换成一个 `translate` 函数，但那时才有东西可通用。
  */
 export interface EditorLabels {
+  /** CodeMirror phrases with English fallback. */
+  phrases?: Record<string, string>
   /** 编辑区本身的 aria-label。 */
   editor: string
   /** 代码块右上角语言选择器的提示。 */
