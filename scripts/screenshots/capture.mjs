@@ -51,13 +51,34 @@ const outDir = path.join(repoRoot, 'docs/public/shots')
  * 而不是整句 —— 整句里任何一个标点改了都会找不到。
  */
 const LANGS = [
-  { id: 'zh', ui: 'zh-CN', paragraph: '编辑器缓冲区里存的就是', section: '管线' },
-  { id: 'en', ui: 'en', paragraph: 'the editor buffer holds exactly', section: 'Pipeline' },
-  { id: 'ja', ui: 'ja', paragraph: 'エディタのバッファには', section: 'パイプライン' },
+  {
+    id: 'zh',
+    ui: 'zh-CN',
+    paragraph: '第一束光',
+    section: '整理数据',
+    find: '照片',
+    replace: '相片',
+  },
+  {
+    id: 'en',
+    ui: 'en',
+    paragraph: 'the first light',
+    section: 'Working with the data',
+    find: 'photos',
+    replace: 'images',
+  },
+  {
+    id: 'ja',
+    ui: 'ja',
+    paragraph: '防波堤の向こう',
+    section: 'データの整理',
+    find: '写真',
+    replace: '画像',
+  },
 ]
 
 /** 窗口内容区尺寸（CSS 像素）。截出来的 PNG 是它的两倍，见 SCALE。 */
-const WIDTH = 1280
+const WIDTH = 984
 const HEIGHT = 800
 
 /**
@@ -144,6 +165,17 @@ async function shootLang(app, page, lang) {
   await setTheme(app, page, 'light')
   await shoot(page, lang.id, 'hero-light')
 
+  await sendCommand(app, 'edit.find')
+  const panel = page.locator('.cm-search')
+  await panel.locator('[main-field]').fill(lang.find)
+  await panel.locator('[data-action=expand]').click()
+  await panel.locator('input[name=replace]').fill(lang.replace)
+  await panel.getByRole('status').filter({ hasText: /[1-9]/ }).waitFor()
+  await shoot(page, lang.id, 'find')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  await toTop(page)
+
   await setTheme(app, page, 'dark')
   await shoot(page, lang.id, 'hero-dark')
 
@@ -165,7 +197,7 @@ async function shootLang(app, page, lang) {
   await heading.evaluate((el) => el.scrollIntoView({ block: 'start' }))
   // 标题顶着视口边缘不好看，往上让出一点
   await page.mouse.wheel(0, -48)
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(1100)
 
   // 滚到文档末尾时编辑区底下有一大片留白（`padding-bottom: 40vh`，为了让最后
   // 一行也能停在舒服的位置）。按 mermaid 图的实际底边裁掉它 —— 写死一个高度
@@ -173,7 +205,7 @@ async function shootLang(app, page, lang) {
   const diagram = await page.locator('.cm-mosu-mermaid').first().boundingBox()
   if (!diagram) throw new Error(`[${lang.id}] 找不到图表，没法决定裁到哪儿`)
   await shoot(page, lang.id, 'blocks-light', {
-    clip: { x: 0, y: 0, width: WIDTH, height: Math.ceil(diagram.y + diagram.height + 40) },
+    clip: { x: 0, y: 0, width: WIDTH, height: Math.ceil(diagram.y + diagram.height + 24) },
   })
 
   // —— 「光标进入即显源码」：只能靠对比图说明 ——
@@ -196,7 +228,7 @@ async function shootLang(app, page, lang) {
   // 点进那句加粗文字里，`**` 就地显形
   await paragraph.locator('.cm-mosu-strong').first().click()
   await page.waitForFunction(
-    () => document.querySelector('.cm-mosu-mark') !== null,
+    () => document.querySelector('.cm-mosu-strong .cm-mosu-mark') !== null,
     undefined,
     {
       timeout: 10_000,

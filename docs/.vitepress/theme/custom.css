@@ -1,50 +1,304 @@
-/**
- * 三份落地页共用的截图样式。
- *
- * 抽成主题 CSS 而不是每页写一遍 `<style>`：那样每加一种语言就多一份拷贝，
- * 而拷贝迟早会漂移 —— 典型症状是「英文页的图有圆角，日文页的没有」。
- */
-
-.shot {
-  border-radius: 10px;
-  border: 1px solid var(--vp-c-divider);
-  overflow: hidden;
+.mosu {
+  --ink: #182f35;
+  --accent: #12655d;
+  --muted: #495e62;
+  --paper: #fbfaf5;
+  --sun: #ed875c;
+  --mist: #d4e5df;
+  --ridge: #99beb5;
+  --cape: #467a74;
+  --sea: #edf5f2;
+  --frame: min(974px, 76vw);
+  color: var(--ink);
+  background: var(--vp-c-bg);
 }
 
-.shot img {
-  display: block;
+.dark .mosu {
+  --ink: #e6f2ed;
+  --accent: #8fd8c9;
+  --muted: #bacdc9;
+  --paper: #162730;
+  --sun: #ffcc8d;
+  --mist: #223e49;
+  --ridge: #2b5057;
+  --cape: #406f73;
+  --sea: #1c323a;
+}
+
+.mosu a:focus-visible,
+.mosu summary:focus-visible,
+.gallery input:focus-visible + label {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.mosu a:not(.get, .preview):hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.coast {
+  position: relative;
+  text-align: center;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.shore {
+  position: absolute;
+  width: 100%;
+  left: 0;
+  bottom: min(0px, 280px - 18.75vw);
+  pointer-events: none;
+}
+
+.lead {
+  position: relative;
+  padding: clamp(48px, 5vw, 78px) 18px clamp(185px, 18vw, 268px);
+}
+
+.mosu h1,
+.mosu h2 {
+  font-family: Georgia, 'Songti SC', 'Yu Mincho', 'Noto Serif CJK SC', serif;
+  font-weight: 700;
+  text-wrap: balance;
+  line-height: 1.24;
+}
+
+.kicker {
+  color: var(--accent);
+  font-size: 15px;
+  letter-spacing: 0.085em;
+  font-weight: 600;
+}
+
+.mosu h1 {
+  margin: 18px auto 14px;
+  font-size: clamp(34px, 5.1vw, 76px);
+}
+
+.mosu:lang(en) h1 {
+  letter-spacing: -0.04em;
+  font-size: clamp(42px, 4.8vw, 72px);
+}
+.intro,
+.guide p {
+  color: var(--muted);
+  line-height: 1.75;
+}
+.intro {
+  font-size: 18px;
+  text-wrap: balance;
+  max-width: 64vw;
+  margin: auto;
+}
+.actions,
+.resources,
+.get {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  font-size: 15px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+.actions {
+  margin: 28px auto 10px;
+}
+.get {
+  gap: 9px;
+  background: var(--accent);
+  border-radius: 30px;
+  padding: 13px 26px;
+  font-size: 16px;
+  color: var(--vp-c-bg);
+}
+.get:hover {
+  background: var(--ink);
+}
+.systems {
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+.gallery {
+  width: var(--frame);
+  min-width: 0;
+  position: relative;
+  margin: clamp(-219px, -14vw, -148px) auto 0;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow:
+    0 20px 52px -15px #102e4030,
+    0 2px 6px #102e400a;
+  background: var(--vp-c-bg);
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.gallery .sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.gallery label {
+  margin: 0 16px;
+  padding: 16px 2px 14px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.gallery label:hover,
+.gallery input:checked + label {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.preview {
+  order: 1;
+  display: none;
+  width: 100%;
+  aspect-ratio: 984 / 800;
+  background: white;
+  align-items: center;
+  overflow: hidden;
+  cursor: zoom-in;
+  border-top: 1px solid var(--vp-c-divider);
+  border-radius: 0 0 15px 15px;
+}
+.gallery input:checked + label + .preview {
+  display: flex;
+}
+.preview img {
   width: 100%;
 }
-
-/* 站点的深浅色是靠 `<html class="dark">` 切的，不是 prefers-color-scheme，
-   所以两张图各挂一个类，由 CSS 决定谁露面 */
-.shot-dark {
-  display: none;
-}
-
-.dark .shot-light {
-  display: none;
-}
-
-.dark .shot-dark {
-  display: block;
-}
-
-/* 「光标进入即显源码」的前后对比：窄屏上下叠，宽屏并排 —— 并排才看得出差别 */
-.shot-pair {
+.guide {
   display: grid;
-  gap: 16px;
-  margin: 24px 0;
+  gap: 9%;
+  grid-template-columns: 1fr 1fr;
+  width: var(--frame);
+  margin: 88px auto 60px;
+}
+.mosu h2 {
+  margin: 0 0 20px;
+  font-size: clamp(26px, 2.2vw, 34px);
+}
+.files {
+  margin-top: 30px;
+  color: var(--accent);
+  width: min(96%, 384px);
+}
+#install {
+  scroll-margin-top: 84px;
+}
+.guide details {
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.guide summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 550;
+  cursor: pointer;
+  padding: 13px 0;
+}
+.guide summary::-webkit-details-marker {
+  display: none;
+}
+.guide summary::after {
+  content: '+';
+  color: var(--accent);
+  font-size: 22px;
+}
+.guide details[open] summary::after {
+  content: '−';
+}
+.guide details p {
+  font-size: 15px;
+  padding-bottom: 14px;
+}
+.guide a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.resources {
+  width: var(--frame);
+  margin: auto;
+  padding: 30px 0;
+  border-top: 1px solid var(--vp-c-divider);
 }
 
-@media (min-width: 768px) {
-  .shot-pair {
-    grid-template-columns: 1fr 1fr;
+@media (max-width: 959px) {
+  .mosu {
+    --frame: 90vw;
+  }
+  .lead {
+    padding-bottom: 205px;
+  }
+  .intro {
+    max-width: 85vw;
+    font-size: 16px;
+  }
+  .guide {
+    grid-template-columns: 1fr;
+    gap: 40px;
+    margin: 52px auto 36px;
+  }
+  .files {
+    width: min(80%, 320px);
+    margin: 24px auto 0;
+    display: block;
   }
 }
-
-.shot-caption {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--vp-c-text-2);
+@media (max-width: 700px) {
+  .shore {
+    width: 100%;
+    bottom: 30px;
+  }
+  .coast {
+    background: linear-gradient(var(--paper) calc(100% - 32px), var(--sea) 0);
+  }
+  .lead {
+    padding-bottom: calc(28vw + 58px);
+  }
+  .gallery {
+    margin-top: -75px;
+  }
+  .kicker {
+    font-size: 13px;
+  }
+  .mosu h1 {
+    font-size: clamp(26px, 8.1vw, 45px);
+  }
+  .mosu:lang(ja) h1 {
+    font-size: 7.5vw;
+  }
+  .intro {
+    max-width: 23em;
+  }
+  .actions {
+    gap: 12px 18px;
+    font-size: 13px;
+  }
+  .get {
+    font-size: 14px;
+    padding: 10px 16px;
+  }
+  .gallery label {
+    font-size: clamp(11px, 3.05vw, 14px);
+    margin: 0 1.4vw;
+    padding: 10px 0;
+  }
+  .resources {
+    gap: 12px 18px;
+    font-size: 13px;
+  }
 }
