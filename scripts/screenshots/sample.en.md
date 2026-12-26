@@ -1,40 +1,40 @@
-# Decorations Are the Rendering
+# Tides at the lighthouse
 
-This is the core model of Mosu: **the editor buffer holds exactly the Markdown that is on disk**, and the rendering is just a projection laid over it. Move the cursor into an element and its markers reappear in place — move away and they fold back.
+At half past five, **the first light cleared the breakwater**. As the tide slipped down the steps, a strip of sand covered in shells appeared below the lighthouse.
 
-| Invariant             | What it means                              |
-| --------------------- | ------------------------------------------ |
-| Source first          | Buffer = file contents, no intermediate model |
-| Never swallow content | Unrecognised syntax is shown `verbatim`    |
-| Core knows no Electron | Host capabilities are injected            |
+## Field notes
 
-- [x] Full CommonMark and GFM
-- [x] Math, diagrams, footnotes
-- [ ] Plugin system (M5)
+| Time  | Tide | Along the shore |
+| ----- | ---- | --------------- |
+| 05:30 | 2.4 m | Fishing boats dock. The steps are underwater. |
+| 07:00 | 1.8 m | An egret lands on the rocks. |
+| 08:30 | 1.2 m | We walk behind the lighthouse. |
 
-Inline math $E = mc^2$ and display math both render through KaTeX:
+- [x] Mark all three camera positions
+- [x] Sort the photos of the lighthouse and the rocks
+- [ ] Return tomorrow as the tide comes in
+
+How far did the tide fall each hour on average?
 
 $$
-\int_{0}^{\infty} e^{-x^{2}}\,\mathrm{d}x = \frac{\sqrt{\pi}}{2}
+v = \frac{2.4 - 1.2}{3} = 0.4\,\text{m/h}
 $$
 
-> The decoration rules are the easiest part of this project to get wrong — every one of them documents why it looks the way it does.
+## Working with the data
 
-## Pipeline
-
-Decoration building is a pure function, testable without a DOM:
+Divide the drop in water level by the time between readings.
 
 ```ts
-export function computeDecorations(state: EditorState) {
-  const b = new Builder(state, activeState(state))
-  syntaxTree(state).iterate({ enter: (n) => handleNode(b, n) })
-  return Decoration.set(b.decorations, true)
+function ebbRate(start: number, end: number, hours: number) {
+  return (start - end) / hours
 }
+
+const rate = ebbRate(2.4, 1.2, 3)
 ```
 
 ```mermaid
 graph LR
-  A[Text buffer] --> B[Lezer incremental parse]
-  B --> C[Build decorations]
-  C --> D[CodeMirror renders]
+  A[Read tide gauge] --> B[Calculate drop]
+  B --> C[Check photos]
+  C --> D[Plot tides]
 ```

@@ -200,7 +200,7 @@ const LOCALES: LocaleConfig<DefaultTheme.Config> = {
         footer: 'MIT ライセンスで公開。Typora とは無関係です。',
       }),
       nav: [
-        { text: '設計ドキュメント（中国語）', link: '/design/00-overview' },
+        { text: '設計文書（中国語）', link: '/design/00-overview' },
         { text: 'ロードマップ（中国語）', link: '/design/08-roadmap' },
         { text: 'ダウンロード', link: `${GITHUB}/releases/latest` },
       ],

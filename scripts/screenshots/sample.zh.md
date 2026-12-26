@@ -1,40 +1,40 @@
-# 装饰即渲染
+# 灯塔下的潮汐
 
-这是 Mosu 的核心模型：**编辑器缓冲区里存的就是磁盘上那份 Markdown**，渲染只是覆在它上面的一层投影。光标走进某个元素，它的标记就地显形 —— 移开又收回去。
+清晨五点半，**第一束光越过了防波堤**。海水沿着石阶慢慢退去，露出一小片铺满贝壳的滩涂。今天在灯塔下，给潮水拍三张照片。
 
-| 不变量              | 含义                            |
-| ------------------- | ------------------------------- |
-| 源码优先            | 缓冲区 = 文件内容，没有中间模型 |
-| 绝不吞内容          | 认不出来的语法 `原样显示`       |
-| 内核不认识 Electron | 宿主能力全部靠注入              |
+## 观测记录
 
-- [x] CommonMark 全集与 GFM
-- [x] 数学公式、图表、脚注
-- [ ] 插件系统（M5）
+| 时间  | 潮位 | 岸边所见 |
+| ----- | ---- | -------- |
+| 05:30 | 2.4 m | 渔船靠岸，石阶还在水下 |
+| 07:00 | 1.8 m | 白鹭落在礁石上 |
+| 08:30 | 1.2 m | 沿着潮沟走到灯塔背面 |
 
-行内公式 $E = mc^2$ 与块级公式都由 KaTeX 渲染：
+- [x] 标记三次拍摄的位置
+- [x] 整理灯塔和礁石的照片
+- [ ] 明天涨潮时，回到同一个地方
+
+三小时里，潮位平均每小时下降多少？
 
 $$
-\int_{0}^{\infty} e^{-x^{2}}\,\mathrm{d}x = \frac{\sqrt{\pi}}{2}
+v = \frac{2.4 - 1.2}{3} = 0.4\,\text{m/h}
 $$
 
-> 装饰引擎的规则是整个项目最容易改错的地方 —— 每一条都写清楚了为什么长这样。
+## 整理数据
 
-## 管线
-
-装饰构建是纯函数，可以脱离 DOM 单测：
+用两次读数的差，计算这段时间的平均退潮速度。
 
 ```ts
-export function computeDecorations(state: EditorState) {
-  const b = new Builder(state, activeState(state))
-  syntaxTree(state).iterate({ enter: (n) => handleNode(b, n) })
-  return Decoration.set(b.decorations, true)
+function ebbRate(start: number, end: number, hours: number) {
+  return (start - end) / hours
 }
+
+const rate = ebbRate(2.4, 1.2, 3)
 ```
 
 ```mermaid
 graph LR
-  A[文本缓冲区] --> B[Lezer 增量解析]
-  B --> C[装饰构建]
-  C --> D[CodeMirror 渲染]
+  A[记录潮位] --> B[计算落差]
+  B --> C[对照照片]
+  C --> D[绘制潮汐图]
 ```
