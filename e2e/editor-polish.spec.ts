@@ -1,0 +1,327 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import type { ElectronApplication, Page } from '@playwright/test'
+import { clickMenu, docText, expect, pasteText, stubOpenDialog, test } from './fixtures.js'
+
+const table = [
+  '| 项 | 本季度进度与说明 | 数量 |',
+  '| --- | :---: | ---: |',
+  '| 本月编辑器质量改进 | **测试** | 12 |',
+  '| 支持 | 中文 | 1 |',
+].join('\n')
+const code = 'const label = "' + 'abcdefghij'.repeat(12) + '"'
+const markdown = [
+  '# 项目笔记',
+  '',
+  table,
+  '',
+  '```typescript',
+  code,
+  'const value = 123',
+  '```',
+  '',
+  '> 引用',
+  '> ## 引用标题',
+  '> 引用正文',
+  '',
+  '段落与 **粗体** 及 `代码`。',
+  '',
+].join('\n')
+
+async function resize(app: ElectronApplication, page: Page, width: number) {
+  const window = await app.browserWindow(page)
+  await window.evaluate((win, w) => win.setContentSize(w, 720), width)
+  await window.dispose()
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+}
+
+async function openFolder(app: ElectronApplication, page: Page, userDataDir: string) {
+  const dir = path.join(userDataDir, 'notes')
+  await mkdir(dir)
+  await writeFile(path.join(dir, '编辑器质量检查和交互回归测试记录.md'), markdown)
+  await stubOpenDialog(app, [dir])
+  await clickMenu(app, ['文件', '打开文件夹…'])
+  await page.locator('.mosu-files__item').first().click()
+  await expect(page.locator('.cm-mosu-code-first')).toBeVisible()
+}
+
+async function columnDrift(page: Page, count: number) {
+  const rows = page.locator('.cm-mosu-tr')
+  await expect(rows).toHaveCount(count)
+  const bounds = await rows.evaluateAll((els) =>
+    els.map((el) =>
+      Array.from(el.querySelectorAll('.cm-mosu-td'), (cell) => {
+        const rect = cell.getBoundingClientRect()
+        return [rect.left, rect.right]
+      }).flat(),
+    ),
+  )
+  for (const row of bounds) expect(row).toHaveLength(6)
+  return Math.max(...bounds.flatMap((row) => row.map((x, i) => Math.abs(x - bounds[0]![i]!))))
+}
+
+test('表头与不等宽正文共用列边界', async ({ page }) => {
+  await pasteText(page, markdown)
+  expect(await columnDrift(page, 3)).toBeLessThanOrEqual(1)
+  expect(await docText(page)).toBe(markdown)
+})
+
+test('混用可选竖线和连续空格子时，后续列不左移', async ({ page }) => {
+  const text = [
+    '| 项 | 本季度进度与说明 | 数量 |',
+    '| --- | :---: | ---: |',
+    '不同列宽 | a | b',
+    '|不同列宽||b|',
+    '| 支持 | 中文 | 1 |',
+    '',
+    'end',
+  ].join('\n')
+  await pasteText(page, text)
+  expect(await columnDrift(page, 4)).toBeLessThanOrEqual(1)
+  expect(await docText(page)).toBe(text)
+})
+
+test('全选并粘贴替换已有表格后仍共用列宽', async ({ page }) => {
+  await pasteText(page, table + '\n\nend')
+  await expect(page.locator('.cm-mosu-tr')).toHaveCount(3)
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.evaluate(
+    (text) => {
+      const transfer = new DataTransfer()
+      transfer.setData('text/plain', text)
+      document.querySelector('.cm-content')!.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: transfer,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    },
+    table.replace('**测试**', 'a') + '\n\nend',
+  )
+  await expect(page.locator('.cm-mosu-tr').nth(1)).toContainText('a')
+  expect(await columnDrift(page, 3)).toBeLessThanOrEqual(1)
+})
+
+test('Tab 选格与中文组合替换时保持列对齐和源码位置', async ({ page }) => {
+  await pasteText(page, markdown)
+  await page.locator('.cm-mosu-tr').nth(1).locator('.cm-mosu-td').first().click()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('**测试**')
+  expect.soft(await columnDrift(page, 4)).toBeLessThanOrEqual(1)
+  const session = await page.context().newCDPSession(page)
+  try {
+    for (const text of ['zh', 'zhong', 'zhongwen']) {
+      await session.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      })
+    }
+    await session.send('Input.insertText', { text: '中文' })
+  } finally {
+    await session.detach()
+  }
+  await expect(page.locator('.cm-mosu-tr').nth(2).locator('.cm-mosu-td').nth(1)).toContainText(
+    '中文',
+  )
+  expect.soft(await columnDrift(page, 4)).toBeLessThanOrEqual(1)
+  expect(await docText(page)).toBe(markdown.replace('**测试**', '中文'))
+})
+
+test('窄窗与双侧栏保留正文宽度，代码只在行内滚动', async ({ app, page, userDataDir }) => {
+  await openFolder(app, page, userDataDir)
+  await resize(app, page, 520)
+  const overflow = () =>
+    page.locator('.cm-scroller:visible').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect.soft(await overflow()).toBeLessThanOrEqual(1)
+  await clickMenu(app, ['视图', '大纲'])
+  await expect(page.locator('.mosu-outline')).toBeVisible()
+  for (const w of [520, 800, 1100]) {
+    await resize(app, page, w)
+    for (const panel of ['.mosu-files', '.mosu-outline'])
+      await expect(page.locator(panel)).toBeVisible()
+    expect
+      .soft(await page.locator('.editor-column').evaluate((el) => el.clientWidth))
+      .toBeGreaterThanOrEqual(240)
+    expect.soft(await overflow()).toBeLessThanOrEqual(1)
+    expect(
+      await page
+        .locator('.cm-mosu-code-first')
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeGreaterThan(0)
+  }
+})
+
+test('长首行的代码文字不被语言选择器遮挡', async ({ page }) => {
+  await pasteText(page, markdown)
+  const picker = page.locator('.cm-mosu-code-lang')
+  await expect(picker).toBeVisible()
+  const overlap = await picker.evaluate((select) => {
+    const line = select.closest('.cm-line')!
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+    const box = select.getBoundingClientRect()
+    const range = document.createRange()
+    while (walker.nextNode()) {
+      if (
+        select.contains(walker.currentNode) ||
+        !walker.currentNode.textContent?.includes('abcdefghij')
+      )
+        continue
+      range.selectNodeContents(walker.currentNode)
+      const text = range.getBoundingClientRect()
+      if (text.right < box.left) throw new Error('Expected a long first line')
+      return box.bottom - text.top
+    }
+    throw new Error('Missing code text')
+  })
+  expect(overlap).toBeLessThanOrEqual(0)
+  await picker.selectOption('Python')
+  expect(await docText(page)).toBe(markdown.replace('typescript', 'Python'))
+})
+
+test('长文件名下状态栏保持单行且按钮可见', async ({ app, page, userDataDir }) => {
+  await openFolder(app, page, userDataDir)
+  const bar = page.locator('.status-bar')
+  await resize(app, page, 1100)
+  const height = await bar.evaluate((el) => el.clientHeight)
+  await resize(app, page, 520)
+  const sizes = await bar.evaluate((el) => ({
+    height: el.clientHeight,
+    overflow: el.scrollWidth - el.clientWidth,
+    statsOverflow:
+      el.querySelector('#status-stats')!.scrollWidth -
+      el.querySelector('#status-stats')!.clientWidth,
+    buttons: [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().right),
+  }))
+  expect(sizes.buttons).toHaveLength(3)
+  expect(Math.max(...sizes.buttons)).toBeLessThanOrEqual(520)
+  expect(sizes.overflow).toBe(0)
+  expect(sizes.statsOverflow).toBe(0)
+  expect(sizes.height).toBeLessThanOrEqual(height + 1)
+})
+
+test('缩窗时长代码选区的焦点仍在行内，中文上屏只替换选区', async ({
+  app,
+  page,
+  userDataDir,
+}) => {
+  await openFolder(app, page, userDataDir)
+  await resize(app, page, 1100)
+  const point = await page.locator('.cm-mosu-code-first').evaluate((line) => {
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const str = walker.currentNode.textContent!
+      if (!str.includes('abcdefghij')) continue
+      const range = document.createRange()
+      range.setStart(walker.currentNode, str.indexOf('abcdefghij') + 30)
+      range.collapse(true)
+      const rect = range.getBoundingClientRect()
+      return { x: rect.x + 1, y: rect.top + rect.height / 2 }
+    }
+    throw new Error('Missing long line')
+  })
+  await page.mouse.click(point.x, point.y)
+  await page.keyboard.press('Shift+ArrowRight')
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('a')
+  // Wait for the selection update to settle before resizing without any keystrokes.
+  await expect(page.locator('#status-stats')).toContainText('9:47')
+  await resize(app, page, 520)
+  const metrics = () =>
+    page.evaluate(() => {
+      const line = [...document.querySelectorAll('.cm-mosu-code-block')].find((el) =>
+        el.textContent?.includes('const label'),
+      )!
+      const viewport = document.querySelector('.cm-scroller')!
+      const caret = document.querySelector('.cm-cursor')!.getBoundingClientRect()
+      const selection = getSelection()!
+      const focus = document.createRange()
+      focus.setStart(selection.focusNode!, selection.focusOffset)
+      focus.collapse(true)
+      return {
+        selected: selection.toString(),
+        aligned: Math.abs(focus.getBoundingClientRect().x - caret.x) <= 1,
+        left: viewport.scrollLeft,
+        code: line.scrollLeft,
+        visible:
+          caret.x >= line.getBoundingClientRect().x - 1 &&
+          caret.x <=
+            Math.min(
+              line.getBoundingClientRect().right,
+              viewport.getBoundingClientRect().right,
+            ),
+      }
+    })
+  await expect
+    .poll(metrics, { timeout: 2500 })
+    .toMatchObject({ left: 0, visible: true, selected: 'a', aligned: true })
+  expect((await metrics()).code).toBeGreaterThan(0)
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Input.imeSetComposition', {
+      text: 'ni',
+      selectionStart: 2,
+      selectionEnd: 2,
+    })
+    await session.send('Input.insertText', { text: '你' })
+  } finally {
+    await session.detach()
+  }
+  const pos = markdown.indexOf('abcdefghij') + 30
+  expect(await docText(page)).toBe(markdown.slice(0, pos) + '你' + markdown.slice(pos + 1))
+})
+
+test('同一引用中的标题与正文左边界一致', async ({ page }) => {
+  await pasteText(page, markdown)
+  const lines = page.locator('.cm-mosu-quote')
+  await expect(lines).toHaveCount(3)
+  const starts = await lines.evaluateAll((els) =>
+    els.map((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().left
+    }),
+  )
+  expect(Math.max(...starts) - Math.min(...starts)).toBeLessThanOrEqual(1)
+})
+
+test('代码块底色不会盖住已选文字的高亮', async ({ app, page }) => {
+  await pasteText(page, '代码\n\n```js\nconst value = "a        b"')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await expect(page.locator('.cm-selectionBackground')).toBeVisible()
+  const selection = await page.evaluate(() => {
+    const sel = getSelection()!
+    const box = sel.getRangeAt(0).getBoundingClientRect()
+    return {
+      text: sel.toString(),
+      // Sample only spaces. Glyphs and the blinking caret are outside this region.
+      clip: {
+        x: Math.round(box.x + box.width / 2),
+        y: Math.round(box.y + box.height / 2),
+        width: 4,
+        height: 4,
+      },
+    }
+  })
+  expect(selection.text).toBe('        ')
+  const window = await app.browserWindow(page)
+  const capture = () =>
+    window.evaluate(
+      async (win, rect) => Array.from((await win.webContents.capturePage(rect)).toBitmap()),
+      selection.clip,
+    )
+  const selected = await capture()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(0)
+  expect(selected.length).toBeGreaterThan(0)
+  expect(await capture()).not.toEqual(selected)
+  await window.dispose()
+})

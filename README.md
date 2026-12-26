@@ -22,7 +22,7 @@ An open-source WYSIWYG Markdown editor — no split pane, no preview pane. What 
 > [ADR-0006](docs/adr/0006-ai-runtime-and-plugin-strategy.md) decides that **v1 ships no
 > open plugin system and AI is a built-in capability**, not something you install.
 >
-> **[v0.2.0](https://github.com/zning1994/mosu/releases/latest) is out** — installers for
+> **[Download the latest release](https://github.com/zning1994/mosu/releases/latest)** for
 > macOS, Windows and Linux. The macOS builds are signed with a Developer ID certificate
 > and notarised by Apple, so they open on a double-click. Windows is not signed yet, and
 > that is a deliberate call rather than a pending one — see below.

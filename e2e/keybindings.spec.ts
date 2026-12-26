@@ -71,11 +71,26 @@ test('录下一个新组合，原生菜单上的加速键当场就变了', async
 
 test('清空绑定之后菜单项就没有加速键了', async ({ app, page }) => {
   await openSettings(app, page)
-  await page
+  const clear = page
     .locator('.mosu-keys__row')
     .filter({ hasText: '斜体' })
     .locator('.mosu-keys__clear')
-    .click()
+  await clear.scrollIntoViewIfNeeded()
+  // The macOS overlay scrollbar can intercept clicks even on a visible button.
+  const target = await clear.evaluate((button) => {
+    const list = button.closest('.mosu-keys')!
+    const rect = button.getBoundingClientRect()
+    return {
+      scrolling: list.scrollHeight > list.clientHeight,
+      gap: list.getBoundingClientRect().right - rect.right,
+      hit:
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button,
+    }
+  })
+  expect(target.scrolling).toBe(true)
+  expect.soft(target.gap).toBeGreaterThanOrEqual(16)
+  expect(target.hit).toBe(true)
+  await clear.click()
 
   await expect.poll(() => acceleratorOf(app, ['格式', '斜体'])).toBeNull()
   await expect(bindingButton(page, '斜体')).toHaveText('未设置')

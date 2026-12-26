@@ -65,7 +65,7 @@ document that uses none of these pays no startup cost for them.
 
 ## Where the project stands
 
-**Usable, and still on the way to 1.0.** Version 0.2.0. The "hard problems" batch
+**Usable, and still on the way to 1.0.** [Download the latest release](https://github.com/zning1994/mosu/releases/latest). The "hard problems" batch
 (milestone "M4.5") is done:
 
 GFM (tables, task lists, strikethrough, footnotes), math, Mermaid diagrams, an outline panel,
