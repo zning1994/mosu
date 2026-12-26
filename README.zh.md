@@ -21,7 +21,7 @@
 > [ADR-0006](docs/adr/0006-ai-runtime-and-plugin-strategy.md)：**v1 不做开放插件系统，
 > AI 是内置能力**。
 >
-> **[v0.2.0](https://github.com/zning1994/mosu/releases/latest) 已发布** —— 三个平台的安装包都有。
+> **[下载最新版本](https://github.com/zning1994/mosu/releases/latest)**，提供三个平台的安装包。
 > macOS 那几个用 Developer ID 证书签了名并通过了 Apple 公证，双击就开。
 > Windows 仍未签名，而那是**刻意的决定**而非欠着的工作，理由见下面。
 

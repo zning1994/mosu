@@ -5,7 +5,7 @@
 
 ## 当前进度
 
-**已发布：[v0.2.0](https://github.com/zning1994/mosu/releases/latest)** —— 三个平台的
+**[最新发布](https://github.com/zning1994/mosu/releases/latest)** 提供三个平台的
 安装包，macOS 那几个已签名并公证。这不是里程碑意义上的「完成」，M5 / M6 还在后面；
 v0.1.0 的意义是**这条链上的每一环都真跑通过了一次**：签名、公证、装订、三平台并行
 打包、建草稿 Release、自动写正文（之前那些环节里有一半从来没被执行过，见 07 §6.7）。
