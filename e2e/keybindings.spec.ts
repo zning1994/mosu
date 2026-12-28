@@ -130,3 +130,28 @@ test('命令面板里显示的是改过之后的绑定，不是出厂那份', as
   await expect(page.locator('.mosu-palette__key').first()).toHaveText(/G/)
   await page.keyboard.press('Escape')
 })
+
+test('录入后同一轮按 Esc 关闭设置，录入前按 Esc 只取消录制', async ({ app, page }) => {
+  await openSettings(app, page)
+  const button = bindingButton(page, '大纲')
+  const original = await acceleratorOf(app, ['视图', '大纲'])
+  await button.click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.mosu-settings')).toBeVisible()
+  expect(await acceleratorOf(app, ['视图', '大纲'])).toBe(original)
+  await button.click()
+  // Dispatch both keys before the settings IPC can resolve.
+  await button.evaluate((el, mac) => {
+    const press = (init: KeyboardEventInit) =>
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      )
+    press({ key: 'G', code: 'KeyG', shiftKey: true, ctrlKey: !mac, metaKey: mac })
+    press({ key: 'Escape', code: 'Escape' })
+  }, process.platform === 'darwin')
+  await expect.poll(() => acceleratorOf(app, ['视图', '大纲'])).toBe('CmdOrCtrl+Shift+G')
+  await expect(page.locator('.mosu-settings')).toBeHidden({ timeout: 2000 })
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await openSettings(app, page)
+  await expect(button).toHaveText(/G/)
+})

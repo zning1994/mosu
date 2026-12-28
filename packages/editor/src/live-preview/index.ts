@@ -4,7 +4,7 @@
  * build.ts 决定「画什么」，这个文件决定「什么时候画」—— 其中最要命的一条是
  * 输入法组合期间必须停手（docs/design/02 §4.2）。
  */
-import type { Extension } from '@codemirror/state'
+import { Prec, type Extension } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import {
   Decoration,
@@ -98,7 +98,9 @@ const livePreviewPlugin = ViewPlugin.fromClass(LivePreviewPlugin, {
  */
 export function livePreview(): Extension {
   return [
-    livePreviewPlugin,
+    // Search highlights use Prec.low. Cell marks must wrap them, otherwise
+    // a match in the middle of a cell splits it into three CSS table cells.
+    Prec.lowest(livePreviewPlugin),
     // 块级装饰必须走 StateField（见 blocks.ts 开头的说明）
     blockPreview(),
     // 让方向键一次跨过被隐藏的标记，而不是「按一次没反应、按两次跳两格」

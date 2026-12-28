@@ -325,3 +325,52 @@ test('代码块底色不会盖住已选文字的高亮', async ({ app, page }) =
   expect(await capture()).not.toEqual(selected)
   await window.dispose()
 })
+
+test('查找命中单元格内部时，各主题保留列数、列边界和源码', async ({
+  app,
+  page,
+  userDataDir,
+}) => {
+  await openFolder(app, page, userDataDir)
+  await clickMenu(app, ['视图', '大纲'])
+  await expect(page.locator('.mosu-outline')).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+Home')
+  const bounds = () =>
+    page.locator('.cm-mosu-tr .cm-mosu-td').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { left, right } = cell.getBoundingClientRect()
+        return [left, right]
+      }),
+    )
+  const find = page.locator('.cm-search [main-field]')
+  for (const [id, label] of [
+    ['light', '浅色'],
+    ['dark', '深色'],
+    ['sepia', '护眼（Sepia）'],
+    ['high-contrast', '高对比'],
+    ['github', 'GitHub'],
+    ['auto', '跟随系统'],
+  ] as const) {
+    await clickMenu(app, ['视图', '主题', label])
+    await expect(page.locator('html')).toHaveAttribute('data-mosu-theme', id)
+    for (const width of [1100, 800]) {
+      await resize(app, page, width)
+      expect(await columnDrift(page, 3)).toBeLessThanOrEqual(1)
+      await page.keyboard.press('ControlOrMeta+f')
+      await find.fill('')
+      const before = await bounds()
+      await find.fill('质量')
+      await expect(page.locator('.cm-searchMatch')).toHaveText('质量')
+      expect(await bounds(), id + ' ' + width).toEqual(before)
+      await expect(page.locator('.cm-mosu-td .cm-searchMatch')).toBeVisible()
+      await find.press('Enter')
+      await expect(page.locator('.cm-searchMatch-selected')).toHaveText('质量')
+      expect(await columnDrift(page, 4)).toBeLessThanOrEqual(1)
+      await find.press('Escape')
+      await expect(page.locator('.cm-searchMatch')).toHaveCount(0)
+      await page.keyboard.press('ControlOrMeta+Home')
+      expect(await columnDrift(page, 3)).toBeLessThanOrEqual(1)
+    }
+  }
+  expect(await docText(page)).toBe(markdown)
+})

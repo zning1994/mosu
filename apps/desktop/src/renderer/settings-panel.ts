@@ -409,7 +409,10 @@ export class SettingsPanel {
       // 只按住修饰键还不算一个绑定，继续等
       if (!captured) return
 
+      // The next Esc belongs to the dialog even while the settings IPC is pending.
+      stop()
       void this.options.keys.set(command, captured).then((ok) => {
+        if (!this.isOpen() || !button.isConnected) return
         if (!ok) {
           button.textContent = t('settings.keys.rejected')
           return
