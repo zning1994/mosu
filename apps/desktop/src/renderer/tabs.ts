@@ -106,11 +106,18 @@ export class TabManager {
   private activeId: string | null = null
 
   constructor(private readonly options: TabManagerOptions) {
+    new ResizeObserver(() => this.revealActive()).observe(options.strip)
     this.options.strip.addEventListener('click', (event) => this.onStripClick(event))
     // 中键关标签是浏览器与各家编辑器的通行手势，成本几乎为零
     this.options.strip.addEventListener('auxclick', (event) => {
       if (event.button === 1) this.onStripClick(event)
     })
+  }
+
+  private revealActive(): void {
+    this.options.strip
+      .querySelector('.tab.is-active')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   private onStripClick(event: MouseEvent): void {
@@ -421,10 +428,27 @@ export class TabManager {
 
   private render(): void {
     const strip = this.options.strip
+    const previous = strip.querySelector<HTMLElement>('.tab.is-active')
+    const views = this.views()
+    const active = views.find((view) => view.active)
+    let reveal = previous?.dataset['tab'] !== active?.id
+    // A filename or dirty marker can widen the tab. Keep a visible tab in
+    // view, but respect manual scrolling and avoid layout reads on each edit.
+    if (
+      !reveal &&
+      previous &&
+      active &&
+      (previous.classList.contains('is-dirty') !== active.dirty ||
+        previous.title !== (active.path ?? t('tabs.dirty')))
+    ) {
+      const tab = previous.getBoundingClientRect()
+      const bar = strip.getBoundingClientRect()
+      reveal = tab.right > bar.left && tab.left < bar.right
+    }
     // 只有一个标签时不占那一条 —— 单文档场景不该为标签页付出一行高度
     strip.hidden = this.tabs.length < 2
     strip.replaceChildren(
-      ...this.views().map((view) => {
+      ...views.map((view) => {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = `tab${view.active ? ' is-active' : ''}${view.dirty ? ' is-dirty' : ''}`
@@ -448,6 +472,7 @@ export class TabManager {
         return button
       }),
     )
+    if (reveal && !strip.hidden) this.revealActive()
     this.options.onChange()
   }
 }
