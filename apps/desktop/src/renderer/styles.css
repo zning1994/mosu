@@ -1030,6 +1030,8 @@ body {
   min-width: 7em;
   font: inherit;
   font-size: 12px;
+  /* Key symbols and localized recording prompts use different fallback fonts. */
+  line-height: 1.5;
   color: var(--mosu-fg);
   background: var(--mosu-bg);
   border: 1px solid var(--mosu-border);
