@@ -130,10 +130,14 @@ export function focusMode(): Extension {
  * 模式恰恰要往 content 上加 50vh 的 padding，猜错的表现是「越靠近文档开头
  * 偏得越多」，很难一眼看出是坐标系的问题。
  */
-function recenter(view: EditorView): void {
+function recenter(view: EditorView, owner: { destroyed: boolean }): void {
   view.requestMeasure({
+    key: owner,
     read(v) {
-      const block = v.lineBlockAt(v.state.selection.main.head)
+      // A selection or a mode switch can supersede the request before the next frame.
+      const selection = v.state.selection.main
+      if (owner.destroyed || !selection.empty) return null
+      const block = v.lineBlockAt(selection.head)
       const scroller = v.scrollDOM
       const top = v.documentTop + block.top
       const wanted =
@@ -142,7 +146,7 @@ function recenter(view: EditorView): void {
     },
     write(target, v) {
       // 浏览器自己会把越界值夹回去，这里不重复夹一遍
-      v.scrollDOM.scrollTop = target
+      if (target !== null) v.scrollDOM.scrollTop = target
     },
   })
 }
@@ -161,10 +165,15 @@ export function typewriterMode(): Extension {
   return ViewPlugin.fromClass(
     class {
       private line: number
+      destroyed = false
 
       constructor(private readonly view: EditorView) {
         this.line = lineOf(view.state)
-        recenter(view)
+        recenter(view, this)
+      }
+
+      destroy() {
+        this.destroyed = true
       }
 
       update(update: ViewUpdate) {
@@ -175,7 +184,7 @@ export function typewriterMode(): Extension {
         // 折行会让这一行长高，中心跟着往下走
         if (line === this.line && !update.docChanged) return
         this.line = line
-        recenter(this.view)
+        recenter(this.view, this)
       }
     },
   )
