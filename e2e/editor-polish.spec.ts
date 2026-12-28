@@ -361,7 +361,11 @@ test('查找命中单元格内部时，各主题保留列数、列边界和源�
       const before = await bounds()
       await find.fill('质量')
       await expect(page.locator('.cm-searchMatch')).toHaveText('质量')
-      expect(await bounds(), id + ' ' + width).toEqual(before)
+      // Highlighting can shift glyph boundaries by 1/64 CSS px on Windows and Linux.
+      // Keep the array shape exact and allow less than 0.05 px per edge.
+      expect(await bounds(), id + ' ' + width).toEqual(
+        before.map((cell) => cell.map((x) => expect.closeTo(x, 1))),
+      )
       await expect(page.locator('.cm-mosu-td .cm-searchMatch')).toBeVisible()
       await find.press('Enter')
       await expect(page.locator('.cm-searchMatch-selected')).toHaveText('质量')
