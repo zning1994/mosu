@@ -210,7 +210,11 @@ GBK/Big5 等中文遗留编码的嗅探留到后续里程碑。
 
 ## 5. 大纲与文档模型派生
 
-大纲、字数统计、链接检查这些都从 Lezer 树直接派生（不需要 mdast，省一次解析）：
+大纲和链接检查直接利用 Lezer 树，不需要为此再解析一次 mdast。
+
+状态栏按 Markdown 原文统计。一次遍历同时统计单词和 Unicode 码点。
+编辑器用不可变的 CodeMirror `Text` 对象作弱键缓存统计结果。移动选区只需
+重新定位行列，等长替换也会换成新的文档对象，触发重新统计。
 
 ```ts
 const outline = new StateField<OutlineItem[]>(...)   // 依赖 syntaxTree

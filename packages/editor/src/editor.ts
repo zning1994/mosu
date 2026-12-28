@@ -93,6 +93,9 @@ export interface MosuEditorOptions {
 }
 
 const STATUS_DEBOUNCE_MS = 200
+// CodeMirror Text is immutable. Reuse counts across selection changes without
+// retaining old documents or reusing counts after an equal-length edit.
+const wordCounts = new WeakMap<EditorState['doc'], ReturnType<typeof countWords>>()
 
 export class MosuEditor {
   readonly view: EditorView
@@ -218,11 +221,14 @@ export class MosuEditor {
     const { state } = this.view
     const head = state.selection.main.head
     const line = state.doc.lineAt(head)
-    const { words, characters } = countWords(state.doc.toString())
+    let counts = wordCounts.get(state.doc)
+    if (!counts) {
+      counts = countWords(state.doc.toString())
+      wordCounts.set(state.doc, counts)
+    }
     return {
       stats: {
-        words,
-        characters,
+        ...counts,
         lines: state.doc.lines,
         line: line.number,
         column: head - line.from + 1,

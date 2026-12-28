@@ -50,10 +50,11 @@ const CJK = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/
  * 也是同类编辑器的通行做法。两者混排时分别累加。
  */
 export function countWords(text: string): { words: number; characters: number } {
-  const characters = [...text].length
+  let characters = 0
   let words = 0
   let inWord = false
   for (const ch of text) {
+    characters++
     if (CJK.test(ch)) {
       words++
       inWord = false
