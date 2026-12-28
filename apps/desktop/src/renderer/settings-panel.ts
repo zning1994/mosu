@@ -223,7 +223,7 @@ export class SettingsPanel {
   private render(): void {
     const prefs = this.options.preferences.all()
     this.body.replaceChildren(
-      this.section(t('settings.section.appearance'), [
+      this.section('appearance', [
         this.selectRow(
           t('settings.theme'),
           THEMES.map((theme) => [theme.id, t(`theme.${theme.id}`)] as const),
@@ -244,7 +244,7 @@ export class SettingsPanel {
           'language',
         ),
       ]),
-      this.section(t('settings.section.editor'), [
+      this.section('editor', [
         this.checkRow(
           t('settings.sourceModeByDefault'),
           prefs.sourceModeByDefault,
@@ -278,8 +278,8 @@ export class SettingsPanel {
           (value) => this.options.preferences.set('checkUpdates', value),
         ),
       ]),
-      this.section(t('settings.section.keys'), [this.keysTable()]),
-      this.section(t('settings.section.pdf'), [
+      this.section('keys', [this.keysTable()]),
+      this.section('pdf', [
         this.selectRow(
           t('settings.pdf.pageSize'),
           PAGE_SIZES.map((size) => [size, pageSizeLabel(size)] as const),
@@ -438,12 +438,28 @@ export class SettingsPanel {
     return button
   }
 
-  private section(title: string, rows: HTMLElement[]): HTMLElement {
+  private section(
+    group: 'appearance' | 'editor' | 'keys' | 'pdf',
+    rows: HTMLElement[],
+  ): HTMLElement {
     const section = document.createElement('section')
     section.className = 'mosu-settings__section'
     const heading = document.createElement('h3')
     heading.className = 'mosu-settings__section-title'
-    heading.textContent = title
+    const paths = {
+      appearance: 'M3 4h18v12H3zM12 16v4M8 20h8',
+      editor: 'M4 16 16 4l4 4L8 20H4zM13 7l4 4M13 20h7',
+      keys: 'M2 5h20v14H2zM6 9h1m4 0h2m4 0h1M6 12h1m4 0h2m4 0h1M8 15h8',
+      pdf: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4',
+    }
+    const ns = 'http://www.w3.org/2000/svg'
+    const icon = document.createElementNS(ns, 'svg')
+    icon.setAttribute('viewBox', '0 0 24 24')
+    icon.setAttribute('aria-hidden', 'true')
+    const path = document.createElementNS(ns, 'path')
+    path.setAttribute('d', paths[group])
+    icon.append(path)
+    heading.append(icon, t(`settings.section.${group}`))
     section.append(heading, ...rows)
     return section
   }

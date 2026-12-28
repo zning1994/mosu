@@ -50,6 +50,7 @@ test('点文件与 node_modules 不进树 —— 前者是工具的东西，后�
 }) => {
   await openFolder(app, page)
 
+  await expect(items(page)).toHaveCount(3)
   const names = await items(page).allTextContents()
   expect(names.join('|')).not.toContain('node_modules')
   expect(names.join('|')).not.toContain('.hidden')
@@ -78,6 +79,8 @@ test('子目录懒展开', async ({ app, page }) => {
 
 test('刷新能看见新加的文件（目录不监听，所以给了刷新）', async ({ app, page }) => {
   await openFolder(app, page)
+  // Wait for the first directory read before making an external change.
+  await expect(items(page)).toHaveCount(3)
   await writeFile(path.join(dir, '丁.md'), '丁的内容', 'utf8')
 
   await expect(items(page).filter({ hasText: '丁.md' })).toHaveCount(0)
@@ -91,4 +94,75 @@ test('关闭文件夹，树收起来', async ({ app, page }) => {
   await expect(page.locator('.mosu-files')).toBeHidden()
 
   await resetDoc(page)
+})
+
+test('从过滤框用方向键展开和折叠目录，回车打开文件', async ({ app, page }) => {
+  await openFolder(app, page)
+  const tree = page.getByRole('tree')
+  const folder = items(page).first()
+  const child = items(page).filter({ hasText: '丙.md' })
+  const filter = page.locator('.mosu-files__filter')
+  await expect(items(page)).toHaveCount(3)
+  await filter.press('ArrowDown')
+  await expect(folder).toBeFocused({ timeout: 2000 })
+  await page.keyboard.press('ArrowRight')
+  await expect(child).toBeVisible()
+  await expect(folder).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(child).toBeFocused()
+  await expect(child).toHaveAttribute('aria-level', '2')
+  await page.keyboard.press('ArrowLeft')
+  await expect(folder).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(child).toHaveCount(0)
+  await page.keyboard.press('End')
+  await expect(items(page).last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(folder).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(child).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(child).toBeFocused()
+  await expect(tree.locator('[tabindex="0"]')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => docText(page)).toBe('丙的内容')
+  await expect(child).toHaveAttribute('aria-current', 'page')
+})
+
+test('窄窗双侧栏下标题与文件名各占一行，当前标题不掉尾字', async ({ app, page }) => {
+  const title = '一周写作回顾'
+  await writeFile(path.join(dir, '01-笔记整理与发布清单.md'), '# ' + title + '\n\n内容', 'utf8')
+  await openFolder(app, page)
+  const row = items(page).filter({ hasText: title })
+  await row.click()
+  await clickMenu(app, ['视图', '大纲'])
+  const win = await app.browserWindow(page)
+  await win.evaluate((w) => w.setContentSize(520, 440))
+  await win.dispose()
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(520)
+  await expect(page.locator('.mosu-outline')).toBeVisible()
+  const bounds = await row.evaluate((el) => {
+    const name = el.querySelector('.mosu-files__name')!
+    const sub = el.querySelector('.mosu-files__sub')!
+    return {
+      stacked: sub.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 0.5,
+      titleOverflow: name.scrollWidth - name.clientWidth,
+      body: document.querySelector('.editor-column')!.clientWidth,
+    }
+  })
+  expect.soft(bounds.stacked).toBe(true)
+  expect.soft(bounds.titleOverflow).toBeLessThanOrEqual(1)
+  expect(bounds.body).toBeGreaterThanOrEqual(248)
+  const heading = page.locator('.cm-mosu-h1')
+  await expect(heading).toBeVisible()
+  expect(
+    await heading.evaluate((el) => {
+      const css = getComputedStyle(el)
+      const height =
+        el.getBoundingClientRect().height -
+        parseFloat(css.paddingTop) -
+        parseFloat(css.paddingBottom)
+      return height / parseFloat(css.lineHeight)
+    }),
+  ).toBeLessThan(1.2)
 })

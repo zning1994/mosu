@@ -30,6 +30,20 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  container-type: inline-size;
+}
+
+/* Use the actual space left between the panels. Keep CM line heights measurable. */
+@container (max-width: 360px) {
+  .editor-host .cm-editor .cm-content {
+    padding-inline: 1rem;
+  }
+  .editor-host .cm-line.cm-mosu-h1 {
+    font-size: 1.6em;
+  }
+  .editor-host .cm-line.cm-mosu-h2 {
+    font-size: 1.4em;
+  }
 }
 
 .status-bar {
@@ -212,7 +226,7 @@ body {
 .mosu-files {
   flex: 0 1 auto;
   width: 240px;
-  min-width: 0;
+  min-width: min(136px, (100% - 248px) / 2);
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--mosu-border);
@@ -227,8 +241,8 @@ body {
 .mosu-files__header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 2px;
+  padding: 6px 6px 6px 10px;
   border-bottom: 1px solid var(--mosu-border);
 }
 
@@ -242,16 +256,22 @@ body {
   color: var(--mosu-fg-muted);
 }
 
+.mosu-files__sort,
 .mosu-files__refresh {
   flex: none;
+  width: 26px;
+  height: 26px;
   border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--mosu-fg-muted);
   font: inherit;
   cursor: default;
-  padding: 0 4px;
+  padding: 0;
 }
+.mosu-files__sort:hover,
 .mosu-files__refresh:hover {
+  background: var(--mosu-selection);
   color: var(--mosu-fg);
 }
 
@@ -266,19 +286,26 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-top: 3px;
-  padding-bottom: 3px;
-  padding-right: 8px;
+  margin-inline: 4px;
+  min-height: 29px;
+  padding-block: 4px;
+  padding-right: 5px;
+  border-radius: 5px;
   color: var(--mosu-fg);
   white-space: nowrap;
   cursor: default;
 }
 .mosu-files__item:hover {
-  background: var(--mosu-selection);
+  background: color-mix(in srgb, var(--mosu-selection) 40%, transparent);
 }
 .mosu-files__item.is-active {
-  background: var(--mosu-selection);
+  background: color-mix(in srgb, var(--mosu-selection) 70%, var(--mosu-status-bg));
+  box-shadow: inset 3px 0 var(--mosu-accent);
   font-weight: 600;
+}
+.mosu-files__item:focus-visible {
+  outline: 2px solid var(--mosu-accent);
+  outline-offset: -2px;
 }
 
 .mosu-files__arrow {
@@ -288,6 +315,7 @@ body {
 }
 
 .mosu-files__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -301,24 +329,11 @@ body {
   color: var(--mosu-fg-muted);
 }
 
-/* 排序切换。跟刷新按钮同一套外观 —— 它们是一组图标按钮 */
-.mosu-files__sort {
-  flex: none;
-  border: 0;
-  background: transparent;
-  color: var(--mosu-fg-muted);
-  font: inherit;
-  cursor: default;
-  padding: 0 4px;
-}
-.mosu-files__sort:hover {
-  color: var(--mosu-fg);
-}
-
 /* 过滤框（issue #36） */
 .mosu-files__filter {
   flex: none;
-  margin: 8px 10px;
+  margin: 8px;
+  min-height: 28px;
   padding: 4px 8px;
   border: 1px solid var(--mosu-border);
   border-radius: 4px;
@@ -329,18 +344,17 @@ body {
   min-width: 0;
 }
 
-/*
- * 文件名的副标签 —— 主标签是文档标题时才出现。
- *
- * `min-width: 0` 加 `flex: 0 1 auto`：标题很长时先挤这一条，
- * 而不是把它整条推出面板（推出去的话它就成了看不见的噪声）。
- */
+.mosu-files__item:has(.mosu-files__sub) {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  row-gap: 1px;
+}
 .mosu-files__sub {
-  flex: 0 1 auto;
+  grid-column: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-left: 6px;
+  font-weight: 400;
   color: var(--mosu-fg-muted);
   font-size: 0.85em;
 }
@@ -526,7 +540,7 @@ body {
   /* 宽度由 JS 按偏好设，这里只给个兜底（面板在 JS 跑起来之前就在 DOM 里） */
   width: 240px;
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: min(136px, (100% - 248px) / 2);
   display: flex;
   flex-direction: column;
   /* 拖拽把手是 absolute 的，需要一个定位参照 */
@@ -848,7 +862,7 @@ body {
 }
 
 .mosu-settings__box {
-  width: min(520px, 92vw);
+  width: min(560px, 92vw);
   max-height: 76vh;
   display: flex;
   flex-direction: column;
@@ -871,7 +885,7 @@ body {
 .mosu-settings__title {
   flex: 1;
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 
@@ -895,22 +909,39 @@ body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 16px 12px;
+  padding: 0 20px 12px;
+  scroll-padding-block: 44px 8px;
 }
 
 .mosu-settings__section {
-  padding: 12px 0;
+  padding: 0 0 12px;
 }
 .mosu-settings__section + .mosu-settings__section {
   border-top: 1px solid var(--mosu-border);
 }
 
 .mosu-settings__section-title {
-  margin: 0 0 8px;
-  font-size: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 8px;
+  margin: 0 0 4px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--mosu-fg-muted);
+  background: var(--mosu-bg);
+}
+
+.mosu-settings__section-title svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: var(--mosu-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mosu-settings__row {
@@ -927,11 +958,14 @@ body {
   flex-direction: column;
   gap: 2px;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .mosu-settings__note {
   color: var(--mosu-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 .mosu-settings__control {
@@ -945,14 +979,21 @@ body {
   padding: 3px 6px;
 }
 
+select.mosu-settings__control {
+  width: min(152px, 40%);
+  min-width: 0;
+  min-height: 28px;
+}
+
 .mosu-settings__number {
   width: 5.5em;
 }
 
 .mosu-settings__check {
   /* 复选框用系统控件，跟着主题走配色 —— 自绘要把键盘与读屏行为重做一遍 */
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
+  margin: 0;
   padding: 0;
   accent-color: var(--mosu-accent);
 }
@@ -987,13 +1028,26 @@ body {
   color: var(--mosu-fg-muted);
 }
 
+@media (max-height: 600px) {
+  .mosu-settings {
+    padding-top: 3vh;
+  }
+  .mosu-settings__box {
+    max-height: 94vh;
+  }
+  .mosu-settings__header,
+  .mosu-settings__footer {
+    padding-block: 7px;
+  }
+}
+
 /* —— 快捷键表 —— */
 /* 一条命令一行。行数比别的设置项多一个量级，所以行距压得更紧，
    而且整块可以自己滚动，不至于把纸张、页边距那些顶出视野 */
 .mosu-keys {
   display: flex;
   flex-direction: column;
-  max-height: 260px;
+  max-height: min(260px, 45vh);
   overflow-y: auto;
   scrollbar-width: thin;
   /* Overlay scrollbars intercept clicks without reserving layout space. */
