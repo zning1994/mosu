@@ -13,7 +13,7 @@ import { DocumentController, type EditorHandle } from '../src/renderer/document.
 // 默认语言是英文，见 shared/i18n.ts 的兜底选择。
 import { en } from '../src/shared/messages/en.js'
 
-/** 极简的编辑器替身：只实现控制器需要的三个方法。 */
+/** Minimal in-memory implementation of the controller's editor interface. */
 class FakeEditor implements EditorHandle {
   private text = ''
   readOnly = false
@@ -22,6 +22,9 @@ class FakeEditor implements EditorHandle {
 
   getDoc(): string {
     return this.text
+  }
+  matchesDoc(text: string): boolean {
+    return this.text === text
   }
   setDoc(text: string, options: { readOnly?: boolean } = {}): void {
     this.text = text

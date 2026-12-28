@@ -11,6 +11,7 @@ import { t } from './i18n.js'
 /** 控制器需要编辑器提供的最小能力。 */
 export interface EditorHandle {
   getDoc(): string
+  matchesDoc(text: string): boolean
   setDoc(text: string, options?: { readOnly?: boolean }): void
   replaceDoc(text: string): void
 }
@@ -124,7 +125,7 @@ export class DocumentController {
   }
 
   isDirty(): boolean {
-    return this.editor.getDoc() !== this.savedText
+    return !this.editor.matchesDoc(this.savedText)
   }
 
   /**
