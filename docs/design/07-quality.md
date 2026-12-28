@@ -4,11 +4,11 @@
 
 | 层 | 工具 | 覆盖什么 | 现状 |
 | --- | --- | --- | --- |
-| 单元 | Vitest | 解析器、序列化、装饰规则、路径解析、冲突判定、Patch 映射 | ✅ 823 条，每次提交 |
+| 单元 | Vitest | 解析器、序列化、装饰规则、路径解析、冲突判定、Patch 映射 | ✅ 824 条，每次提交 |
 | 保真闭环 | Vitest + CommonMark 官方语料（652 例） | 打开→保存字节不变；装饰不吞内容 | ✅ 每次提交 |
 | **两个解析器的一致性** | Vitest + CommonMark/GFM 官方用例 | Lezer 与 remark 的块级结构比对 | ✅ 每次提交，见 §1.1 |
 | 往返属性测试 | Vitest + fast-check | `parse(serialize(parse(x))) == parse(x)` | ⏸ 只有 `open→save == 原字节`，没上 fast-check |
-| 编辑器交互 + 端到端 | Playwright + 真 Electron | 光标穿越隐藏标记、IME、冲突、崩溃恢复、导出 | ✅ 301 条，每次 PR，三平台 |
+| 编辑器交互 + 端到端 | Playwright + 真 Electron | 光标穿越隐藏标记、IME、冲突、崩溃恢复、导出 | ✅ 303 条，每次 PR，三平台 |
 | 无障碍 | Playwright + axe-core | 见 §3 | ✅ 8 条，每次 PR |
 | 性能基准 | 自建 + 基线对比 | 见 §2 | ✅ 每次 PR（只有体积卡门槛） |
 | 视觉回归 | Playwright 截图对比 | 各内置主题 × 各元素类型 | ❌ 没有 |
