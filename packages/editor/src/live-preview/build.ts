@@ -349,6 +349,22 @@ function handleTableRow(b: Builder, node: SyntaxNodeRef): void {
       align === 'none' ? 'cm-mosu-td' : `cm-mosu-td cm-mosu-td-${align}`,
     )
   }
+
+  // Lezer leaves padding outside TableCell and TableDelimiter. Only collapse
+  // these gaps, never spaces inside text, inline code or escaped pipes.
+  const line = b.state.doc.lineAt(node.from)
+  const pad = (from: number, to: number) => {
+    if (from >= to || b.active.points.some((pos) => pos > from && pos < to)) return
+    if (/^[ \t]+$/.test(line.text.slice(from - line.from, to - line.from))) {
+      b.mark(from, to, 'cm-mosu-cell-pad')
+    }
+  }
+  let cursor = node.from
+  for (let part = node.node.firstChild; part; part = part.nextSibling) {
+    pad(cursor, part.from)
+    cursor = part.to
+  }
+  pad(cursor, line.to)
 }
 
 /**
@@ -361,10 +377,15 @@ function handleTableRow(b: Builder, node: SyntaxNodeRef): void {
 function handlePipe(b: Builder, node: SyntaxNodeRef, row: SyntaxNode): void {
   const table = row.parent
   if (table && tableIsActive(b.state, table)) {
-    b.mark(node.from, node.to, MARK_CLASS)
+    markPipe(b, node.from, row.lastChild?.from === node.from)
     return
   }
   b.hide(node.from, node.to)
+}
+
+function markPipe(b: Builder, at: number, trailing: boolean): void {
+  const side = trailing ? 'cm-mosu-pipe-end' : 'cm-mosu-pipe-start'
+  b.mark(at, at + 1, MARK_CLASS + ' ' + side)
 }
 
 /**
@@ -377,7 +398,9 @@ function handleDelimiterRow(b: Builder, node: SyntaxNodeRef): void {
   b.line(node.from, 'cm-mosu-tr cm-mosu-tr-delim')
   const { spans, pipes } = delimiterRowLayout(b.state, node.node)
   for (const span of spans) b.mark(span.from, span.to, 'cm-mosu-td')
-  for (const at of pipes) b.mark(at, at + 1, MARK_CLASS)
+  for (const at of pipes) {
+    markPipe(b, at, at === pipes.at(-1) && b.state.sliceDoc(at + 1, node.to).trim() === '')
+  }
 }
 
 /** 任务列表的 `[ ]` / `[x]`：换成真的复选框；光标在本行时露出源码。 */

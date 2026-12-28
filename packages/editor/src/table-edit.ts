@@ -196,6 +196,12 @@ function rowRanges(state: EditorState, row: SyntaxNode): Range[] {
 function trimmedRange(state: EditorState, range: Range): Range {
   const text = state.doc.sliceString(range.from, range.to)
   const lead = text.length - text.trimStart().length
+  // A padded empty cell has no text to select. Keep the caret inside the
+  // padding instead of anchoring it to the next column's pipe.
+  if (lead === text.length) {
+    const pos = range.from + Math.floor(lead / 2)
+    return { from: pos, to: pos }
+  }
   const tail = text.length - text.trimEnd().length
   const from = range.from + lead
   return { from, to: Math.max(from, range.to - tail) }

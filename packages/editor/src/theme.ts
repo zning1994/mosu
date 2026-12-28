@@ -317,6 +317,10 @@ export const baseTheme = EditorView.theme({
   '.cm-mosu-tr': { display: 'table-row' },
   '.cm-mosu-td': {
     display: 'table-cell',
+    position: 'relative',
+    // Table-cell height is a minimum. Keep an empty row editable even when
+    // only its out-of-flow pipes and zero-width padding remain.
+    height: '1lh',
     padding: '0.28em 0.7em',
     borderBottom: `1px solid ${v('border', '#d0d7de')}`,
     verticalAlign: 'top',
@@ -351,6 +355,11 @@ export const baseTheme = EditorView.theme({
   '.cm-mosu-td-center': { textAlign: 'center' },
   '.cm-mosu-td-right': { textAlign: 'right' },
   '.cm-mosu-td-left': { textAlign: 'left' },
+  // Keep full caret height even when padding takes no horizontal space.
+  // In a fixed-width font, each space advances exactly one ch.
+  '.cm-mosu-cell-pad': { fontFamily: 'monospace', wordSpacing: '-1ch', tabSize: '0' },
+  '.cm-mosu-pipe-start': { position: 'absolute', left: '0.12em' },
+  '.cm-mosu-pipe-end': { position: 'absolute', right: '0.12em' },
 
   // —— YAML front matter ——
   // 弱化成「这是元数据，不是正文」的样子：等宽、小一号、左侧一条边线。
