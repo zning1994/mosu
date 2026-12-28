@@ -8,7 +8,7 @@
 import { commonmarkLanguage, markdown } from '@codemirror/lang-markdown'
 import { LanguageDescription, type LanguageSupport } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { GFM, type MarkdownConfig } from '@lezer/markdown'
+import { Autolink, GFM, type MarkdownConfig } from '@lezer/markdown'
 import { footnoteExtension } from './footnote.js'
 import { frontmatterExtension } from './frontmatter.js'
 import { mathExtension } from './math.js'
@@ -33,7 +33,23 @@ export type MarkdownDialect = 'commonmark' | 'gfm'
  * 把三个没设计过呈现规则的语法偷偷打开，`~x~` 会突然变成下标，
  * 用户既不知道为什么，也关不掉。
  */
-const GFM_EXTENSIONS: readonly MarkdownConfig[] = [...GFM, footnoteExtension]
+const GFM_EXTENSIONS: readonly MarkdownConfig[] = [
+  ...GFM.map((extension): MarkdownConfig => {
+    if (extension !== Autolink) return extension
+    // GFM bare links and email addresses start with printable ASCII. Reject
+    // other starts before Lezer allocates a string for the preceding character.
+    return {
+      ...extension,
+      parseInline: extension.parseInline?.map((rule) => ({
+        ...rule,
+        parse(cx, next, pos) {
+          return next > 32 && next < 127 ? rule.parse(cx, next, pos) : -1
+        },
+      })),
+    }
+  }),
+  footnoteExtension,
+]
 
 export interface MarkdownLanguageOptions {
   dialect?: MarkdownDialect

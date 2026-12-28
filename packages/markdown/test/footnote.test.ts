@@ -4,7 +4,8 @@
  * 这里断言的是**语法树形状**而不是渲染结果 —— 脚注是自己写的解析器，
  * 出问题一定出在树上；呈现规则的测试在 @mosu/editor 那边。
  */
-import { describe, expect, it } from 'vitest'
+import { InlineContext } from '@lezer/markdown'
+import { describe, expect, it, vi } from 'vitest'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { markdownLanguageSupport } from '../src/index.js'
 
@@ -39,6 +40,17 @@ function shape(doc: string): string {
 }
 
 describe('脚注引用', () => {
+  it('扫描引用时复用已经读过的左括号，按文档偏移读取标签', () => {
+    const prefix = '开头😀\n\n正文'
+    const read = vi.spyOn(InlineContext.prototype, 'char')
+    try {
+      expect(shape(prefix + '[^注]')).toContain('FootnoteLabel[注]')
+      expect(read.mock.calls.filter(([pos]) => pos === prefix.length)).toHaveLength(1)
+    } finally {
+      read.mockRestore()
+    }
+  })
+
   it('正文里的 [^1] 解析成 FootnoteRef', () => {
     expect(shape('文字[^1]。')).toBe(
       [

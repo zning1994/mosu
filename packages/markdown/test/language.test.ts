@@ -4,8 +4,46 @@
  * 这两个函数服务于代码块的语言选择器 —— 它们对不上的表现很隐蔽：
  * 下拉框里选了个语言，文档里写进去了，高亮却不生效。
  */
-import { describe, expect, it } from 'vitest'
-import { codeLanguageNames, resolveCodeLanguage } from '../src/index.js'
+import { Autolink, GFM, parser } from '@lezer/markdown'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  codeLanguageNames,
+  markdownLanguageSupport,
+  resolveCodeLanguage,
+} from '../src/index.js'
+
+it('中文段落跳过无效的自动链接尝试，混排链接与上游范围一致', () => {
+  const text = '甲乙丙丁😀。'.repeat(200)
+  const mixed = [
+    '中文https://example.org/a 中文www.example.org 👋a+b@example.org',
+    '甲mailto:test@example.org 乙xmpp:test@example.org',
+    '丙.user@example.org 丁-user@example.org +a@example.org',
+    '正文[链接](https://example.org) 和 <https://example.org>',
+  ].join('\n\n')
+  const urls = (tree: ReturnType<typeof parser.parse>) => {
+    const ranges: [number, number][] = []
+    tree.iterate({
+      enter(node) {
+        if (node.name === 'URL') ranges.push([node.from, node.to])
+      },
+    })
+    return ranges
+  }
+  const reference = urls(parser.configure(GFM).parse(mixed))
+  expect(reference.length).toBeGreaterThanOrEqual(8)
+  const attempts = vi.spyOn(Autolink.parseInline![0]!, 'parse')
+  try {
+    const configured = markdownLanguageSupport({ codeLanguages: [] }).language.parser
+    configured.parse(text)
+    const plainCalls = attempts.mock.calls.length
+    attempts.mockClear()
+    expect(urls(configured.parse(mixed))).toEqual(reference)
+    expect(attempts).toHaveBeenCalled()
+    expect(plainCalls).toBe(0)
+  } finally {
+    attempts.mockRestore()
+  }
+})
 
 describe('codeLanguageNames', () => {
   it('给出一份非空且已排序的清单', () => {

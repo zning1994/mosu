@@ -60,11 +60,11 @@ const DEFINITION = /^\[\^([^\]\s]+)\]:/
  *
  * 标签必须非空且不含空白 —— 见文件头的限制说明。
  */
-function scanRef(read: (pos: number) => number, start: number, end: number): number {
-  if (read(start) !== BRACKET_OPEN || read(start + 1) !== CARET) return -1
+function scanRef(cx: InlineContext, start: number): number {
+  if (cx.char(start + 1) !== CARET) return -1
   let pos = start + 2
-  while (pos < end) {
-    const ch = read(pos)
+  while (pos < cx.end) {
+    const ch = cx.char(pos)
     if (ch === BRACKET_CLOSE) {
       // `[^]` 这种空标签不算
       return pos === start + 2 ? -1 : pos + 1
@@ -147,7 +147,7 @@ export const footnoteExtension: MarkdownConfig = {
       name: FOOTNOTE_NODES.ref,
       parse(cx: InlineContext, next: number, pos: number): number {
         if (next !== BRACKET_OPEN) return -1
-        const end = scanRef((p) => cx.char(p), pos, cx.end)
+        const end = scanRef(cx, pos)
         if (end < 0) return -1
 
         const elements: Element[] = [
