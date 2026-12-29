@@ -75,6 +75,8 @@ const statusStats = require$<HTMLElement>('#status-stats')
 const statusMode = require$<HTMLButtonElement>('#status-mode')
 const statusFocus = require$<HTMLButtonElement>('#status-focus')
 const statusTypewriter = require$<HTMLButtonElement>('#status-typewriter')
+const focusLabel = require$<HTMLElement>('#status-focus span')
+const typewriterLabel = require$<HTMLElement>('#status-typewriter span')
 
 /**
  * 状态栏上那两个模式开关。
@@ -98,8 +100,8 @@ function applyStatus(status: EditorStatus): void {
 
 function renderModeStatus(): void {
   // 文字也在这里写：HTML 里留空，免得启动瞬间闪一下写死的中文
-  statusFocus.textContent = t('status.focus')
-  statusTypewriter.textContent = t('status.typewriter')
+  focusLabel.textContent = statusFocus.title = t('status.focus')
+  typewriterLabel.textContent = statusTypewriter.title = t('status.typewriter')
   statusFocus.setAttribute('aria-pressed', String(preferences.get('focusMode')))
   statusTypewriter.setAttribute('aria-pressed', String(preferences.get('typewriterMode')))
 }

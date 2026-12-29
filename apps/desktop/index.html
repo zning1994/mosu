@@ -23,13 +23,19 @@
       <span id="status-meta" class="status-meta"></span>
       <span class="status-spacer"></span>
       <span id="status-stats" class="status-stats"></span>
-      <button id="status-focus" type="button" class="status-mode" aria-pressed="false"></button>
-      <button
-        id="status-typewriter"
-        type="button"
-        class="status-mode"
-        aria-pressed="false"
-      ></button>
+      <button id="status-focus" type="button" class="status-mode" aria-pressed="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4" />
+          <circle cx="10" cy="10" r="3" />
+        </svg>
+        <span></span>
+      </button>
+      <button id="status-typewriter" type="button" class="status-mode" aria-pressed="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M5 8V3h10v5M3 8h14l1 9H2zM6 11h.5m3.25 0h.5m3.25 0h.5M7 14h6" />
+        </svg>
+        <span></span>
+      </button>
       <button id="status-mode" type="button" class="status-mode" aria-pressed="false"></button>
     </footer>
     <script type="module" src="/src/renderer/main.ts"></script>

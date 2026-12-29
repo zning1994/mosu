@@ -64,12 +64,16 @@ body {
   flex: 1;
 }
 
-.status-meta,
-.status-stats {
+.status-meta {
   flex: none;
   max-width: 23%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.status-stats {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 680px) {
@@ -93,13 +97,45 @@ body {
 }
 
 .status-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 24px;
   border: 1px solid var(--mosu-border);
   background: transparent;
   color: inherit;
   font: inherit;
   padding: 1px 8px;
-  border-radius: 10px;
+  border-radius: 5px;
   cursor: pointer;
+}
+
+.status-mode svg {
+  display: none;
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 640px) {
+  .status-mode svg {
+    display: block;
+  }
+  .status-mode span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .status-meta {
+    max-width: 18%;
+  }
 }
 
 .status-mode:hover {
@@ -110,7 +146,7 @@ body {
 .status-mode[aria-pressed='true'] {
   background: var(--mosu-accent);
   border-color: var(--mosu-accent);
-  color: #fff;
+  color: var(--mosu-bg);
 }
 
 /* CodeMirror 需要一个确定高度的容器才能正确计算视口 */
@@ -549,7 +585,7 @@ body {
   /* 大纲现在在右边（见上面的 order），分隔线跟着换边 */
   border-left: 1px solid var(--mosu-border);
   background: var(--mosu-status-bg);
-  padding: 12px 0 0;
+  container-type: inline-size;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -563,13 +599,22 @@ body {
   display: none;
 }
 
+.mosu-outline__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 6px 6px 10px;
+  border-bottom: 1px solid var(--mosu-border);
+}
+
 .mosu-outline__title {
-  margin: 0 12px 8px;
-  font-size: 11px;
+  margin: 0;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.08em;
   color: var(--mosu-fg-muted);
-  text-transform: uppercase;
 }
 
 .mosu-outline__list {
@@ -615,41 +660,54 @@ body {
 .mosu-outline__tools,
 .mosu-outline__levels {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 12px 6px;
+  gap: 2px;
   flex: none;
+}
+.mosu-outline__levels {
+  flex-wrap: wrap;
+  margin: 6px 8px 0;
 }
 .mosu-outline__levels[hidden] {
   display: none;
 }
 
 .mosu-outline__tool,
-.mosu-outline__level {
-  border: 1px solid transparent;
-  border-radius: 4px;
+.mosu-outline__level,
+.mosu-outline__twisty {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--mosu-fg-muted);
   font: inherit;
-  font-size: 11px;
-  padding: 1px 6px;
+  font-size: 12px;
+  padding: 0;
   cursor: default;
 }
+.mosu-outline__level {
+  width: 30px;
+}
+.mosu-outline__tool:not(:last-child) {
+  font-size: 17px;
+}
 .mosu-outline__tool:hover,
-.mosu-outline__level:hover {
-  border-color: var(--mosu-border);
+.mosu-outline__level:hover,
+.mosu-outline__twisty:enabled:hover {
+  background: var(--mosu-selection);
   color: var(--mosu-fg);
 }
 .mosu-outline__tool.is-on {
   background: var(--mosu-accent);
-  border-color: var(--mosu-accent);
-  color: #fff;
+  color: var(--mosu-bg);
 }
 
 .mosu-outline__filter {
   flex: none;
-  margin: 0 12px 8px;
-  padding: 3px 8px;
+  margin: 8px;
+  height: 28px;
+  padding: 4px 8px;
   border: 1px solid var(--mosu-border);
   border-radius: 4px;
   background: var(--mosu-bg);
@@ -659,75 +717,77 @@ body {
   min-width: 0;
 }
 
-/* 折叠三角。没有下级的行留一个等宽的空位，免得标题左边界参差不齐 */
 .mosu-outline__twisty {
-  flex: none;
-  width: 14px;
-  border: 0;
-  background: transparent;
-  color: var(--mosu-fg-muted);
-  font: inherit;
-  font-size: 10px;
-  line-height: 1;
-  padding: 0;
-  cursor: default;
+  width: 22px;
 }
-.mosu-outline__twisty:hover {
-  color: var(--mosu-fg);
+.mosu-outline__twisty:disabled {
+  pointer-events: none;
 }
 
 .mosu-outline__item {
   display: flex;
-  align-items: baseline;
-  gap: 2px;
+  align-items: center;
+  margin-inline: 4px;
+  padding-left: calc(2px + var(--depth) * 10px);
+  border-radius: 5px;
 }
 
 .mosu-outline__link {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 29px;
   border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--mosu-fg-muted);
   font: inherit;
   font-size: 13px;
   text-align: left;
-  padding: 3px 12px;
+  padding: 4px 5px 4px 1px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mosu-outline__link:hover {
-  color: var(--mosu-fg);
-  background: var(--mosu-code-bg);
-}
-
-.mosu-outline__item.is-active .mosu-outline__link {
-  color: var(--mosu-accent);
-  box-shadow: inset 2px 0 0 var(--mosu-accent);
-}
-
-/* 缩进用层级表达；到六级为止，再深就没有可读性可言了 */
 .mosu-outline__item--h1 .mosu-outline__link {
-  padding-left: 12px;
   font-weight: 600;
   color: var(--mosu-fg);
 }
-.mosu-outline__item--h2 .mosu-outline__link {
-  padding-left: 24px;
+
+.mosu-outline__item:hover {
+  background: color-mix(in srgb, var(--mosu-selection) 40%, transparent);
 }
-.mosu-outline__item--h3 .mosu-outline__link {
-  padding-left: 36px;
+.mosu-outline__item.is-active {
+  background: color-mix(in srgb, var(--mosu-selection) 70%, var(--mosu-status-bg));
+  box-shadow: inset 3px 0 var(--mosu-accent);
 }
-.mosu-outline__item--h4 .mosu-outline__link {
-  padding-left: 48px;
+.mosu-outline__item.is-active .mosu-outline__link {
+  color: var(--mosu-fg);
+  font-weight: 600;
 }
-.mosu-outline__item--h5 .mosu-outline__link {
-  padding-left: 60px;
+.mosu-outline button:focus-visible,
+.status-mode:focus-visible {
+  outline: 2px solid var(--mosu-accent);
+  outline-offset: -2px;
 }
-.mosu-outline__item--h6 .mosu-outline__link {
-  padding-left: 72px;
+.mosu-outline__number {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mosu-fg-muted);
+}
+
+@container (max-width: 196px) {
+  .mosu-outline__item {
+    padding-left: calc(2px + var(--depth) * 4px);
+  }
+  .mosu-outline__item:not(.mosu-outline__item--h1, .mosu-outline__item--h2)
+    .mosu-outline__number {
+    display: block;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .mosu-outline__empty {

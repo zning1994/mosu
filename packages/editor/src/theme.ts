@@ -34,7 +34,7 @@ export const baseTheme = EditorView.theme({
   '.mosu-find-layout': {
     display: 'grid',
     gridTemplateColumns: '28px minmax(0, 1fr) auto 28px',
-    gridTemplateAreas: '"expand field tools close" ". replace actions ."',
+    gridTemplateAreas: '"expand field tools close" ". replace replace ."',
     alignItems: 'center',
     columnGap: '6px',
     padding: '8px',
@@ -64,13 +64,14 @@ export const baseTheme = EditorView.theme({
     borderColor: v('accent', '#0969da'),
     boxShadow: '0 0 0 1px ' + v('accent', '#0969da'),
   },
-  '.mosu-find-field [role=status]': {
+  '.mosu-find-field [role=status], .mosu-find-count': {
     fontSize: '12px',
     color: v('fg-muted', '#69717b'),
     paddingRight: '7px',
     fontVariantNumeric: 'tabular-nums',
     flexShrink: 0,
   },
+  '.mosu-find-count': { display: 'none' },
   '.mosu-find-field input[aria-invalid=true] + span': { color: v('danger', '#cf222e') },
   '.mosu-find.cm-search input, .mosu-find.cm-search button': {
     boxSizing: 'border-box',
@@ -84,14 +85,17 @@ export const baseTheme = EditorView.theme({
     minWidth: 0,
   },
   '.mosu-find.cm-search input': { width: '100%', outline: 'none' },
-  '.mosu-find.cm-search input[name=replace]': {
+  '.mosu-find-replace': {
     gridArea: 'replace',
-    height: '30px',
+    display: 'grid',
+    gridTemplateColumns: 'subgrid',
     marginTop: '7px',
   },
+  '.mosu-find-replace:has(input[hidden])': { display: 'none' },
+  '.mosu-find.cm-search input[name=replace]': { height: '30px' },
   '.mosu-find-actions, .mosu-find-tools': { display: 'flex', alignItems: 'center', gap: '2px' },
   '.mosu-find-tools': { gridArea: 'tools' },
-  '.mosu-find-actions': { gridArea: 'actions', marginTop: '7px', gap: '6px' },
+  '.mosu-find-actions': { gap: '6px' },
   '.mosu-find.cm-search button': {
     borderRadius: '5px',
     minWidth: '28px',
@@ -101,6 +105,10 @@ export const baseTheme = EditorView.theme({
   '.mosu-find.cm-search button:disabled': { opacity: 0.45, cursor: 'default' },
   '.mosu-find.cm-search button:enabled:hover, .mosu-find .mosu-find-actions button': {
     backgroundColor: v('code-bg', '#f0f2f4'),
+  },
+  '.mosu-find.cm-search [data-action=replaceAll]:enabled': {
+    backgroundColor: 'color-mix(in srgb, ' + v('accent', '#0969da') + ' 12%, transparent)',
+    color: v('accent', '#0969da'),
   },
   '.mosu-find.cm-search button:focus-visible': {
     outline: '2px solid ' + v('accent', '#0969da'),
@@ -123,15 +131,26 @@ export const baseTheme = EditorView.theme({
   '@container (max-width: 540px)': {
     '.mosu-find-layout': {
       gridTemplateColumns: '28px minmax(0,1fr) 28px',
-      gridTemplateAreas:
-        '"expand field close" "tools tools tools" "replace replace replace" "actions actions actions"',
+      gridTemplateAreas: '"expand field close" "tools tools tools" "replace replace replace"',
       columnGap: '3px',
       padding: '6px',
     },
     '.mosu-find-tools': { marginTop: '6px', justifyContent: 'space-between', flexWrap: 'wrap' },
-    '.mosu-find-actions': { justifyContent: 'end', flexWrap: 'wrap' },
+    '.mosu-find-replace': { gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: '6px' },
+    '.mosu-find-actions': { gap: '4px' },
     '.mosu-find-field:has(input[aria-invalid=true])': { flexWrap: 'wrap' },
     '.mosu-find-field input[aria-invalid=true] + span': { flexShrink: 1, padding: '0 6px 4px' },
+  },
+  '@container (max-width: 340px)': {
+    '.mosu-find-field:has(.mosu-find-count:not(:empty)) [role=status]': {
+      position: 'absolute',
+      width: '1px',
+      height: '1px',
+      overflow: 'hidden',
+      clipPath: 'inset(50%)',
+    },
+    '.mosu-find-count:not(:empty)': { display: 'inline' },
+    '.mosu-find .mosu-find-actions button': { fontSize: '12px' },
   },
   '.cm-scroller': {
     fontFamily: v('font-body', 'system-ui, -apple-system, "PingFang SC", sans-serif'),

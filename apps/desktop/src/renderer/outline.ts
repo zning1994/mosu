@@ -132,6 +132,7 @@ export class OutlinePanel {
 
     this.list = document.createElement('ul')
     this.list.className = 'mosu-outline__list'
+    this.root.addEventListener('keydown', (event) => this.navigate(event))
 
     // 拖左边界调宽度。放在面板**里面**而不是插一个兄弟元素：
     // 兄弟元素要参与 flex 布局，一不小心就把编辑区挤歪
@@ -141,7 +142,10 @@ export class OutlinePanel {
     this.handle.setAttribute('aria-orientation', 'vertical')
     this.handle.addEventListener('pointerdown', (event) => this.beginResize(event))
 
-    this.root.append(this.handle, this.title, tools, this.levelBar, this.filterInput, this.list)
+    const header = document.createElement('div')
+    header.className = 'mosu-outline__header'
+    header.append(this.title, tools)
+    this.root.append(this.handle, header, this.levelBar, this.filterInput, this.list)
     host.append(this.root)
 
     this.applyWidth(this.options.width())
@@ -155,6 +159,38 @@ export class OutlinePanel {
     button.textContent = label
     button.addEventListener('click', run)
     return button
+  }
+
+  private navigate(event: KeyboardEvent): void {
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return
+    const target = event.target
+    const inFilter = target === this.filterInput
+    if (
+      !inFilter &&
+      !(target instanceof HTMLButtonElement && target.matches('.mosu-outline__link'))
+    )
+      return
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    // Ancestors provide context only. Arrow keys follow actual matches.
+    const down = event.key === 'ArrowDown'
+    const links = Array.from(
+      this.list.querySelectorAll<HTMLButtonElement>('.mosu-outline__link'),
+    )
+    if (!down) links.reverse()
+    const index = links.findIndex((link) => link === target)
+    const next = links.find((link, i) => i > index && !link.hasAttribute('data-context'))
+    if (!next && inFilter) return
+    event.preventDefault()
+    if (next) next.focus()
+    else if (!down) this.filterInput.focus()
   }
 
   /**
@@ -369,6 +405,7 @@ export class OutlinePanel {
     const li = document.createElement('li')
     li.className = `mosu-outline__item mosu-outline__item--h${row.item.level}`
     li.dataset['index'] = String(index)
+    li.style.setProperty('--depth', String(row.item.level - 1))
 
     // 折叠三角只给有下级的行。没有下级还画一个点不动的三角，
     // 是在告诉用户「这里有东西」然后让他扑空
@@ -376,7 +413,8 @@ export class OutlinePanel {
     twisty.type = 'button'
     twisty.className = 'mosu-outline__twisty'
     if (row.hasChildren) {
-      const isCollapsed = this.collapsed.has(row.key)
+      const isCollapsed = !this.filter && this.collapsed.has(row.key)
+      twisty.disabled = !!this.filter
       twisty.textContent = isCollapsed ? '▸' : '▾'
       twisty.title = t(isCollapsed ? 'panel.outline.expand' : 'panel.outline.collapse')
       twisty.setAttribute('aria-label', twisty.title)
@@ -386,9 +424,13 @@ export class OutlinePanel {
         if (isCollapsed) this.collapsed.delete(row.key)
         else this.collapsed.add(row.key)
         this.renderList()
+        this.list
+          .querySelector<HTMLButtonElement>(`[data-index="${index}"] .mosu-outline__twisty`)
+          ?.focus()
       })
     } else {
       twisty.textContent = ''
+      twisty.disabled = true
       twisty.tabIndex = -1
       twisty.setAttribute('aria-hidden', 'true')
     }
@@ -400,10 +442,33 @@ export class OutlinePanel {
     // 空标题（`##` 后面什么都没写）显示成占位符，
     // 否则列表里会出现一个点不到的零宽条目
     const text = row.item.text || t('panel.outline.untitled')
-    button.textContent = this.options.numbering() ? `${row.number} ${text}` : text
+    if (this.filter && !row.item.text.toLowerCase().includes(this.filter)) {
+      button.dataset['context'] = ''
+    }
+    if (this.options.numbering()) {
+      const number = document.createElement('span')
+      number.className = 'mosu-outline__number'
+      number.textContent = row.number + ' '
+      button.append(number)
+    }
+    button.append(text)
     // 截断时 tooltip 是唯一能看全的地方。带上编号，跟看到的那一行一致
-    button.title = this.options.numbering() ? `${row.number} ${row.item.text}` : row.item.text
-    button.addEventListener('click', () => this.options.jumpTo(row.item.from))
+    button.title = button.textContent ?? text
+    button.addEventListener('click', () => {
+      // A text edit can move every heading without changing the rendered list.
+      // Flush the pending read if the click beats the debounce.
+      if (this.timer) {
+        clearTimeout(this.timer)
+        this.timer = null
+        this.rebuild()
+      }
+      const current =
+        this.rows[index]?.key === row.key
+          ? index
+          : this.rows.findIndex((r) => r.key === row.key)
+      const item = this.items[current]
+      if (item) this.options.jumpTo(item.from)
+    })
 
     li.append(button)
     return li
@@ -427,7 +492,11 @@ export class OutlinePanel {
     for (const li of this.list.querySelectorAll<HTMLElement>('.mosu-outline__item')) {
       const on = Number(li.dataset['index']) === active
       li.classList.toggle('is-active', on)
-      if (on) li.scrollIntoView({ block: 'nearest' })
+      const link = li.querySelector('.mosu-outline__link')
+      if (on) link?.setAttribute('aria-current', 'location')
+      else link?.removeAttribute('aria-current')
+      if (on && !this.root.contains(document.activeElement))
+        li.scrollIntoView({ block: 'nearest' })
     }
   }
 }
