@@ -325,3 +325,155 @@ test('代码块底色不会盖住已选文字的高亮', async ({ app, page }) =
   expect(await capture()).not.toEqual(selected)
   await window.dispose()
 })
+
+test('查找命中单元格内部时，各主题保留列数、列边界和源码', async ({
+  app,
+  page,
+  userDataDir,
+}) => {
+  await openFolder(app, page, userDataDir)
+  await clickMenu(app, ['视图', '大纲'])
+  await expect(page.locator('.mosu-outline')).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+Home')
+  const bounds = () =>
+    page.locator('.cm-mosu-tr .cm-mosu-td').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { left, right } = cell.getBoundingClientRect()
+        return [left, right]
+      }),
+    )
+  const find = page.locator('.cm-search [main-field]')
+  for (const [id, label] of [
+    ['light', '浅色'],
+    ['dark', '深色'],
+    ['sepia', '护眼（Sepia）'],
+    ['high-contrast', '高对比'],
+    ['github', 'GitHub'],
+    ['auto', '跟随系统'],
+  ] as const) {
+    await clickMenu(app, ['视图', '主题', label])
+    await expect(page.locator('html')).toHaveAttribute('data-mosu-theme', id)
+    for (const width of [1100, 800]) {
+      await resize(app, page, width)
+      expect(await columnDrift(page, 3)).toBeLessThanOrEqual(1)
+      await page.keyboard.press('ControlOrMeta+f')
+      await find.fill('')
+      const before = await bounds()
+      await find.fill('质量')
+      await expect(page.locator('.cm-searchMatch')).toHaveText('质量')
+      // Highlighting can shift glyph boundaries by 1/64 CSS px on Windows and Linux.
+      // Keep the array shape exact and allow less than 0.05 px per edge.
+      expect(await bounds(), id + ' ' + width).toEqual(
+        before.map((cell) => cell.map((x) => expect.closeTo(x, 1))),
+      )
+      await expect(page.locator('.cm-mosu-td .cm-searchMatch')).toBeVisible()
+      await find.press('Enter')
+      await expect(page.locator('.cm-searchMatch-selected')).toHaveText('质量')
+      expect(await columnDrift(page, 4)).toBeLessThanOrEqual(1)
+      await find.press('Escape')
+      await expect(page.locator('.cm-searchMatch')).toHaveCount(0)
+      await page.keyboard.press('ControlOrMeta+Home')
+      expect(await columnDrift(page, 3)).toBeLessThanOrEqual(1)
+    }
+  }
+  expect(await docText(page)).toBe(markdown)
+})
+
+test('单元格的填充空白和可选竖线不挤偏左对齐、居中和右对齐文字', async ({ page }) => {
+  const text = [
+    '| 项目     |  说明         | 金额     |',
+    '| :------- | :----------: | -------: |',
+    '|   上海   |   本地      | 1,200.00  |',
+    '|北京|线上|80.50|',
+    '杭州 | 测试         | 10',
+    '|  深圳 | **已完成** | 99.99 |',
+    '',
+    '尾段',
+  ].join('\n')
+  await pasteText(page, text)
+  const rows = page.locator('.cm-mosu-tr:not(.cm-mosu-tr-delim)')
+  await expect(rows).toHaveCount(5)
+  for (const mode of ['preview', 'edit']) {
+    if (mode === 'edit') {
+      await rows.nth(1).locator('.cm-mosu-td').first().click()
+      await expect(page.locator('.cm-mosu-tr-delim')).toBeVisible()
+    }
+    const errors = await rows.evaluateAll((lines) =>
+      lines.map((line) =>
+        Array.from(line.querySelectorAll('.cm-mosu-td'), (cell, col) => {
+          // Measure the rendered text, including nested emphasis, not the cell box alone.
+          const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+          const range = document.createRange()
+          const content = cell.getBoundingClientRect()
+          const style = getComputedStyle(cell)
+          const left = content.left + parseFloat(style.paddingLeft)
+          const right = content.right - parseFloat(style.paddingRight)
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const match = /[^\s|*]+/.exec(node.textContent ?? '')
+            if (!match) continue
+            range.setStart(node, match.index)
+            range.setEnd(node, match.index + match[0].length)
+            const box = range.getBoundingClientRect()
+            if (col === 0) return box.left - left
+            if (col === 2) return right - box.right
+            return (box.left + box.right - left - right) / 2
+          }
+          throw new Error('Missing cell text')
+        }),
+      ),
+    )
+    for (const row of errors) expect(row).toHaveLength(3)
+    expect.soft(Math.max(...errors.flat().map(Math.abs)), mode).toBeLessThanOrEqual(1)
+  }
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('本地')
+  await page.keyboard.insertText('A  B')
+  expect(await docText(page)).toBe(text.replace('本地', 'A  B'))
+  await page.keyboard.press('ControlOrMeta+z')
+  expect(await docText(page)).toBe(text)
+})
+
+test('Tab 进入有填充的居中空格时，插入符落在该格中央且可见', async ({ page }) => {
+  const text = '| a | 中间文字 | c |\n| --- | :---: | ---: |\n| 1 |    | 3 |\n\nend'
+  await pasteText(page, text)
+  const row = page.locator('.cm-mosu-tr:not(.cm-mosu-tr-delim)').nth(1)
+  const cells = row.locator('.cm-mosu-td')
+  await cells.first().click()
+  await page.keyboard.press('Tab')
+  await expect
+    .poll(
+      async () => {
+        const box = await cells.nth(1).boundingBox()
+        const caret = await page.locator('.cm-cursor-primary').boundingBox()
+        if (!box || !caret || caret.height < 10) return Infinity
+        return Math.abs(caret.x - box.x - box.width / 2)
+      },
+      { timeout: 1500 },
+    )
+    .toBeLessThanOrEqual(1)
+  await page.keyboard.insertText('字')
+  expect(await docText(page)).toBe(text.replace('    |', '  字  |'))
+  await page.keyboard.press('ControlOrMeta+z')
+  expect(await docText(page)).toBe(text)
+})
+
+test('双侧栏的六级编号不能挤掉标题，折叠开关可点击', async ({ app, page, userDataDir }) => {
+  await openFolder(app, page, userDataDir)
+  await clickMenu(app, ['文件', '新建标签页'])
+  const sample = '# 计划\n\n## 周一\n\n### 采访\n\n#### 笔记\n\n##### 取舍\n\n###### 复盘'
+  await pasteText(page, sample)
+  await clickMenu(app, ['视图', '大纲'])
+  await resize(app, page, 520)
+  await page.locator('.mosu-outline__tool[aria-label="显示章节编号"]').click()
+  const last = page.locator('.mosu-outline__item--h6 .mosu-outline__link')
+  await expect(last).toContainText('1.1.1.1.1.1 复盘')
+  const overflow = await last.evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect.soft(overflow).toBeLessThanOrEqual(1)
+  const toggle = page.locator('.mosu-outline__twisty').first()
+  const rect = await toggle.boundingBox()
+  expect.soft(rect!.width).toBeGreaterThanOrEqual(22)
+  expect.soft(rect!.height).toBeGreaterThanOrEqual(24)
+  await toggle.click()
+  await expect(last).toHaveCount(0)
+  expect(await docText(page)).toBe(sample)
+})

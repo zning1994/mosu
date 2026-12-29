@@ -14,6 +14,7 @@ import {
   expect,
   openSettings as openSettingsMenu,
   platformMenuPath,
+  pasteText,
   resetDoc,
   test,
 } from './fixtures.js'
@@ -132,4 +133,43 @@ test('语言存进 settings.json，重开设置面板时还在', async ({ app, p
 
   await switchTo(page, 'zh-CN')
   await page.keyboard.press('Escape')
+})
+
+test('窄窗长文状态栏保留完整行列号和模式名称', async ({ app, page }) => {
+  await pasteText(page, 'morning notes sunrise\n'.repeat(1000) + 'x'.repeat(120))
+  const win = await app.browserWindow(page)
+  await win.evaluate((w) => w.setContentSize(520, 440))
+  await win.dispose()
+  await openSettings(app, page)
+  for (const [lang, focus, writer] of [
+    ['en', 'Focus', 'Typewriter'],
+    ['ja', 'フォーカス', 'タイプライター'],
+    ['zh-CN', '专注', '打字机'],
+  ] as const) {
+    await switchTo(page, lang)
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    await expect(page.locator('#status-stats')).toHaveText(/1001:121$/)
+    const bounds = await page.locator('.status-bar').evaluate((bar) => {
+      const stats = bar.querySelector('#status-stats')!
+      const range = document.createRange()
+      range.selectNodeContents(stats)
+      return {
+        overflow: bar.scrollWidth - bar.clientWidth,
+        clipped: range.getBoundingClientRect().right - stats.getBoundingClientRect().right,
+        name: bar.querySelector('#status-name')!.clientWidth,
+      }
+    })
+    expect.soft(bounds.overflow).toBe(0)
+    expect.soft(bounds.clipped).toBeLessThanOrEqual(1)
+    expect.soft(bounds.name).toBeGreaterThanOrEqual(30)
+    await expect
+      .soft(page.locator('#status-focus'))
+      .toHaveAccessibleName(focus, { timeout: 500 })
+    await expect
+      .soft(page.locator('#status-typewriter'))
+      .toHaveAccessibleName(writer, { timeout: 500 })
+  }
+  await page.keyboard.press('Escape')
+  await page.locator('#status-focus').click()
+  await expect(page.locator('#status-focus')).toHaveAttribute('aria-pressed', 'true')
 })

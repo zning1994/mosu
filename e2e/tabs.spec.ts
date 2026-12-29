@@ -46,6 +46,58 @@ async function openFile(
 
 const tabs = (page: Page) => page.locator('.tab-bar .tab')
 
+async function resizeTabs(app: ElectronApplication, page: Page, width: number) {
+  const win = await app.browserWindow(page)
+  await win.evaluate((window, w) => window.setContentSize(w, 720), width)
+  await win.dispose()
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+}
+
+async function expectActiveVisible(page: Page) {
+  await expect
+    .poll(() =>
+      page.locator('.tab.is-active').evaluate((tab) => {
+        const bar = tab.parentElement!.getBoundingClientRect()
+        const rect = tab.getBoundingClientRect()
+        return Math.max(0, bar.left - rect.left, rect.right - bar.right)
+      }),
+    )
+    .toBeLessThan(1)
+  await expect(page.locator(ACTIVE_CONTENT)).toBeFocused()
+}
+
+test('窄窗口新建和首尾切换时露出完整活动标签，编辑不抢手动横滚', async ({ app, page }) => {
+  await resizeTabs(app, page, 520)
+  for (let i = 1; i < 8; i++) await clickMenu(app, ['文件', '新建标签页'])
+  const bar = page.locator('.tab-bar')
+  await expect(tabs(page)).toHaveCount(8)
+  expect(await bar.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await expectActiveVisible(page)
+  await clickMenu(app, ['视图', '下一个标签页'])
+  await expect(tabs(page).first()).toHaveClass(/is-active/)
+  await expectActiveVisible(page)
+  await clickMenu(app, ['视图', '上一个标签页'])
+  await expect(tabs(page).last()).toHaveClass(/is-active/)
+  await expectActiveVisible(page)
+  await page.keyboard.insertText('甲')
+  await expect(tabs(page).last()).toHaveClass(/is-dirty/)
+  await expectActiveVisible(page)
+  await bar.evaluate((el) => (el.scrollLeft = 0))
+  await page.keyboard.insertText('乙')
+  await expect.poll(() => docText(page)).toBe('甲乙')
+  expect(await bar.evaluate((el) => el.scrollLeft)).toBe(0)
+})
+
+test('缩窗后仍能看到活动标签和关闭按钮', async ({ app, page }) => {
+  await resizeTabs(app, page, 1100)
+  for (let i = 1; i < 8; i++) await clickMenu(app, ['文件', '新建标签页'])
+  await expect(tabs(page)).toHaveCount(8)
+  await expectActiveVisible(page)
+  await resizeTabs(app, page, 520)
+  await expectActiveVisible(page)
+  await expect(tabs(page).last().locator('.tab__close')).toBeInViewport({ ratio: 1 })
+})
+
 test('第一个文件复用空白标签，第二个才开新标签', async ({ app, page }) => {
   await openFile(app, page, 'a.md', '甲文档')
   // 空白未命名文档被就地复用 —— 为一个空标签再开一个新标签很蠢

@@ -106,6 +106,54 @@ test('恢复默认把菜单也一起收回去', async ({ app, page }) => {
   await expect.poll(() => acceleratorOf(app, ['格式', '行内代码'])).toBe('CmdOrCtrl+E')
 })
 
+test('录制与取消时按键行不跳动，按钮名称能区分命令', async ({ app, page }) => {
+  await openSettings(app, page)
+  const row = page.locator('.mosu-keys__row').filter({ hasText: '斜体' })
+  const button = row.locator('.mosu-keys__binding')
+  const height = () => row.evaluate((el) => el.getBoundingClientRect().height)
+  const initial = await height()
+  await button.click()
+  await expect(button).toHaveClass(/capturing/)
+  expect.soft(await height()).toBe(initial)
+  await page.keyboard.press('Escape')
+  await expect(button).not.toHaveClass(/capturing/)
+  expect(await height()).toBe(initial)
+  await expect.soft(button).toHaveAccessibleName(/斜体/, { timeout: 1000 })
+  await expect(row.locator('.mosu-keys__clear')).toHaveAccessibleName(/取消这个快捷键.*斜体/, {
+    timeout: 1000,
+  })
+})
+
+for (const action of ['清空', '恢复默认'] as const) {
+  test(`${action}快捷键完成后保留列表位置和焦点，Esc 仍能关闭`, async ({ app, page }) => {
+    await openSettings(app, page)
+    const row = page.locator('.mosu-keys__row').filter({ hasText: '斜体' })
+    const clear = row.locator('.mosu-keys__clear')
+    const binding = row.locator('.mosu-keys__binding')
+    const original = await binding.innerText()
+    expect(original).not.toBe('未设置')
+    if (action === '恢复默认') {
+      await clear.click()
+      await expect(binding).toHaveText('未设置')
+    }
+    const target = action === '清空' ? clear : page.locator('.mosu-keys__reset')
+    await target.scrollIntoViewIfNeeded()
+    const position = () => target.evaluate((button) => button.getBoundingClientRect().top)
+    const top = await position()
+    expect(await page.locator('.mosu-keys').evaluate((list) => list.scrollTop)).toBeGreaterThan(
+      0,
+    )
+    await target.click()
+    // Wait for the settings write to finish before testing the next key.
+    await expect(binding).toHaveText(action === '清空' ? '未设置' : original)
+    expect.soft(Math.abs((await position()) - top)).toBeLessThan(4)
+    await expect.soft(target).toBeFocused({ timeout: 1500 })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.mosu-settings')).toBeHidden({ timeout: 1500 })
+    await expect(page.locator('.cm-content')).toBeFocused()
+  })
+}
+
 test('撞车了会标出来，但不拦着用户', async ({ app, page }) => {
   await openSettings(app, page)
   // 把「斜体」也绑到 ⌘B 上，跟「加粗」撞车
@@ -129,4 +177,29 @@ test('命令面板里显示的是改过之后的绑定，不是出厂那份', as
   await page.locator('.mosu-palette__input').fill('大纲')
   await expect(page.locator('.mosu-palette__key').first()).toHaveText(/G/)
   await page.keyboard.press('Escape')
+})
+
+test('录入后同一轮按 Esc 关闭设置，录入前按 Esc 只取消录制', async ({ app, page }) => {
+  await openSettings(app, page)
+  const button = bindingButton(page, '大纲')
+  const original = await acceleratorOf(app, ['视图', '大纲'])
+  await button.click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.mosu-settings')).toBeVisible()
+  expect(await acceleratorOf(app, ['视图', '大纲'])).toBe(original)
+  await button.click()
+  // Dispatch both keys before the settings IPC can resolve.
+  await button.evaluate((el, mac) => {
+    const press = (init: KeyboardEventInit) =>
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      )
+    press({ key: 'G', code: 'KeyG', shiftKey: true, ctrlKey: !mac, metaKey: mac })
+    press({ key: 'Escape', code: 'Escape' })
+  }, process.platform === 'darwin')
+  await expect.poll(() => acceleratorOf(app, ['视图', '大纲'])).toBe('CmdOrCtrl+Shift+G')
+  await expect(page.locator('.mosu-settings')).toBeHidden({ timeout: 2000 })
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await openSettings(app, page)
+  await expect(button).toHaveText(/G/)
 })

@@ -149,4 +149,71 @@ test.describe('打字机模式', () => {
     await page.keyboard.press('ArrowLeft')
     await clickMenu(app, ['视图', '打字机模式'])
   })
+
+  test('开启和全选发生在同一帧时，不把选区末尾滚到中央', async ({ page }) => {
+    await paste(page, longDoc(80))
+    await page.keyboard.press('ControlOrMeta+Home')
+    await expect(page.locator(ACTIVE_CONTENT)).toBeFocused()
+    const result = await page.locator(ACTIVE_CONTENT).evaluate(async (content, mac) => {
+      const button = document.querySelector<HTMLButtonElement>('#status-typewriter')!
+      const scroller = content.closest('.cm-scroller')!
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      await frame()
+      await frame()
+      // Dispatch before the mode's queued layout measurement can run.
+      button.click()
+      const parked = scroller.scrollTop
+      content.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'a',
+          code: 'KeyA',
+          metaKey: mac,
+          ctrlKey: !mac,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      await frame()
+      await frame()
+      return {
+        enabled: button.getAttribute('aria-pressed'),
+        selected: !document.getSelection()!.isCollapsed,
+        drift: Math.abs(scroller.scrollTop - parked),
+      }
+    }, process.platform === 'darwin')
+    expect(result.enabled).toBe('true')
+    expect(result.selected).toBe(true)
+    expect(result.drift).toBeLessThan(4)
+  })
+
+  test('同一帧内开启再关闭时，不执行已排队的居中', async ({ page }) => {
+    await paste(page, longDoc(80))
+    await page.keyboard.press('ControlOrMeta+Home')
+    const result = await page.locator(ACTIVE_CONTENT).evaluate(async (content) => {
+      const button = document.querySelector<HTMLButtonElement>('#status-typewriter')!
+      const scroller = content.closest('.cm-scroller')!
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      await frame()
+      await frame()
+      scroller.scrollTop = 400
+      await frame()
+      await frame()
+      const parked = scroller.scrollTop
+      button.click()
+      const enabled = button.getAttribute('aria-pressed')
+      button.click()
+      await frame()
+      await frame()
+      return {
+        parked,
+        enabled,
+        disabled: button.getAttribute('aria-pressed'),
+        top: scroller.scrollTop,
+      }
+    })
+    expect(result.enabled).toBe('true')
+    expect(result.disabled).toBe('false')
+    expect(result.parked).toBeGreaterThan(300)
+    expect(Math.abs(result.top - result.parked)).toBeLessThan(4)
+  })
 })

@@ -106,6 +106,8 @@ export class SettingsPanel {
     this.root = document.createElement('div')
     this.root.className = 'mosu-settings'
     this.root.hidden = true
+    // Keep clicks on the title and other non-interactive text inside the dialog.
+    this.root.tabIndex = -1
     // 浮层对读屏软件应当是一个对话框，否则焦点跑进去之后毫无上下文
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-modal', 'true')
@@ -161,9 +163,17 @@ export class SettingsPanel {
       if (event.target === this.root) this.hide()
     })
     this.root.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.defaultPrevented) return
       if (event.key === 'Escape') {
         event.preventDefault()
         this.hide()
+      } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        const boundary = event.shiftKey ? this.closeEl : this.resetEl
+        if (event.target === boundary || event.target === this.root) {
+          event.preventDefault()
+          const destination = event.shiftKey ? this.resetEl : this.closeEl
+          destination.focus()
+        }
       }
     })
 
@@ -210,17 +220,10 @@ export class SettingsPanel {
     }
   }
 
-  /**
-   * 重画。
-   *
-   * `focusCommand` 是给录制流程用的：录完一个键之后整块表被重建，
-   * 焦点会掉到 body 上 —— 那时 Esc 关不掉面板（键盘事件挂在浮层上），
-   * 用户会以为面板卡住了。把焦点还回那一行，顺带还能接着录下一个。
-   */
-  private render(focusCommand?: MenuCommand): void {
+  private render(): void {
     const prefs = this.options.preferences.all()
     this.body.replaceChildren(
-      this.section(t('settings.section.appearance'), [
+      this.section('appearance', [
         this.selectRow(
           t('settings.theme'),
           THEMES.map((theme) => [theme.id, t(`theme.${theme.id}`)] as const),
@@ -241,7 +244,7 @@ export class SettingsPanel {
           'language',
         ),
       ]),
-      this.section(t('settings.section.editor'), [
+      this.section('editor', [
         this.checkRow(
           t('settings.sourceModeByDefault'),
           prefs.sourceModeByDefault,
@@ -275,8 +278,8 @@ export class SettingsPanel {
           (value) => this.options.preferences.set('checkUpdates', value),
         ),
       ]),
-      this.section(t('settings.section.keys'), [this.keysTable()]),
-      this.section(t('settings.section.pdf'), [
+      this.section('keys', [this.keysTable()]),
+      this.section('pdf', [
         this.selectRow(
           t('settings.pdf.pageSize'),
           PAGE_SIZES.map((size) => [size, pageSizeLabel(size)] as const),
@@ -291,12 +294,6 @@ export class SettingsPanel {
         ),
       ]),
     )
-
-    if (focusCommand) {
-      this.body
-        .querySelector<HTMLElement>(`.mosu-keys__binding[data-command="${focusCommand}"]`)
-        ?.focus()
-    }
   }
 
   /**
@@ -310,39 +307,54 @@ export class SettingsPanel {
     const table = document.createElement('div')
     table.className = 'mosu-keys'
 
-    const conflicts = this.options.keys.conflicts()
+    // Replacing the table drops focus and resets both nested scroll positions.
+    // Update all conflict badges, but leave an ongoing recording alone.
+    const rows = new Map<MenuCommand, { button: HTMLButtonElement; warn: HTMLElement }>()
+    const refresh = () => {
+      const conflicts = this.options.keys.conflicts()
+      for (const [command, { button, warn }] of rows) {
+        const binding = this.options.keys.get(command)
+        const shared = binding ? conflicts.get(binding) : undefined
+        warn.hidden = !shared
+        warn.title = shared?.map(menuCommandTitle).join(' / ') ?? ''
+        if (!button.classList.contains('mosu-keys__binding--capturing')) {
+          this.showBinding(button, command)
+        }
+      }
+    }
+    const onSaved = () => {
+      if (this.isOpen() && table.isConnected) refresh()
+    }
 
     for (const command of this.options.commands) {
-      const binding = this.options.keys.get(command)
       const row = document.createElement('div')
       row.className = 'mosu-keys__row'
 
       const label = document.createElement('span')
       label.className = 'mosu-keys__label'
+      label.id = `key-label-${command}`
       label.textContent = menuCommandTitle(command)
       row.appendChild(label)
 
       // 撞车只警告不阻止：两个命令共用一个键在别的应用里也常见（上下文不同时
       // 各自生效），我们判断不了用户的上下文，所以只把事实摆出来
-      if (binding && (conflicts.get(binding)?.length ?? 0) > 1) {
-        const warn = document.createElement('span')
-        warn.className = 'mosu-keys__conflict'
-        warn.textContent = t('settings.keys.conflict')
-        warn.title = (conflicts.get(binding) ?? [])
-          .map((id) => menuCommandTitle(id))
-          .join(' / ')
-        row.appendChild(warn)
-      }
-
-      row.appendChild(this.captureButton(command, binding))
+      const warn = document.createElement('span')
+      warn.className = 'mosu-keys__conflict'
+      warn.textContent = t('settings.keys.conflict')
+      const button = this.captureButton(command, onSaved)
+      button.id = `key-binding-${command}`
+      button.setAttribute('aria-labelledby', `${label.id} ${button.id}`)
+      row.append(warn, button)
+      rows.set(command, { button, warn })
 
       const clear = document.createElement('button')
       clear.type = 'button'
       clear.className = 'mosu-keys__clear'
       clear.textContent = '×'
       clear.title = t('settings.keys.clear')
+      clear.setAttribute('aria-label', `${clear.title} ${label.textContent}`)
       clear.addEventListener('click', () => {
-        void this.options.keys.set(command, '').then(() => this.render())
+        void this.options.keys.set(command, '').then(onSaved)
       })
       row.appendChild(clear)
 
@@ -354,11 +366,19 @@ export class SettingsPanel {
     reset.className = 'mosu-keys__reset'
     reset.textContent = t('settings.keys.reset')
     reset.addEventListener('click', () => {
-      void this.options.keys.reset(this.options.commands).then(() => this.render())
+      void this.options.keys.reset(this.options.commands).then(onSaved)
     })
     table.appendChild(reset)
 
+    refresh()
     return table
+  }
+
+  private showBinding(button: HTMLButtonElement, command: MenuCommand): void {
+    const binding = this.options.keys.get(command)
+    const text = binding ? formatBinding(binding, this.options.mac()) : t('settings.keys.unset')
+    if (button.textContent !== text) button.textContent = text
+    button.classList.toggle('mosu-keys__binding--empty', !binding)
   }
 
   /**
@@ -368,23 +388,17 @@ export class SettingsPanel {
    * 否则你按 ⌘S 想绑它，结果文档存了一次。修饰键单独按下不算数：
    * 光按住 ⌘ 不构成一个绑定，得等到真正的主键落下。
    */
-  private captureButton(command: MenuCommand, binding: string | undefined): HTMLElement {
+  private captureButton(command: MenuCommand, onSaved: () => void): HTMLButtonElement {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'mosu-keys__binding'
     button.dataset['command'] = command
-    button.textContent = binding
-      ? formatBinding(binding, this.options.mac())
-      : t('settings.keys.unset')
-    if (!binding) button.classList.add('mosu-keys__binding--empty')
 
     let capturing = false
     const stop = (): void => {
       capturing = false
       button.classList.remove('mosu-keys__binding--capturing')
-      button.textContent = binding
-        ? formatBinding(binding, this.options.mac())
-        : t('settings.keys.unset')
+      this.showBinding(button, command)
     }
 
     button.addEventListener('click', () => {
@@ -409,24 +423,43 @@ export class SettingsPanel {
       // 只按住修饰键还不算一个绑定，继续等
       if (!captured) return
 
+      // The next Esc belongs to the dialog even while the settings IPC is pending.
+      stop()
       void this.options.keys.set(command, captured).then((ok) => {
+        if (!this.isOpen() || !button.isConnected) return
         if (!ok) {
           button.textContent = t('settings.keys.rejected')
           return
         }
-        this.render(command)
+        onSaved()
       })
     })
 
     return button
   }
 
-  private section(title: string, rows: HTMLElement[]): HTMLElement {
+  private section(
+    group: 'appearance' | 'editor' | 'keys' | 'pdf',
+    rows: HTMLElement[],
+  ): HTMLElement {
     const section = document.createElement('section')
     section.className = 'mosu-settings__section'
     const heading = document.createElement('h3')
     heading.className = 'mosu-settings__section-title'
-    heading.textContent = title
+    const paths = {
+      appearance: 'M3 4h18v12H3zM12 16v4M8 20h8',
+      editor: 'M4 16 16 4l4 4L8 20H4zM13 7l4 4M13 20h7',
+      keys: 'M2 5h20v14H2zM6 9h1m4 0h2m4 0h1M6 12h1m4 0h2m4 0h1M8 15h8',
+      pdf: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4',
+    }
+    const ns = 'http://www.w3.org/2000/svg'
+    const icon = document.createElementNS(ns, 'svg')
+    icon.setAttribute('viewBox', '0 0 24 24')
+    icon.setAttribute('aria-hidden', 'true')
+    const path = document.createElementNS(ns, 'path')
+    path.setAttribute('d', paths[group])
+    icon.append(path)
+    heading.append(icon, t(`settings.section.${group}`))
     section.append(heading, ...rows)
     return section
   }

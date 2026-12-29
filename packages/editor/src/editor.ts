@@ -93,6 +93,9 @@ export interface MosuEditorOptions {
 }
 
 const STATUS_DEBOUNCE_MS = 200
+// CodeMirror Text is immutable. Reuse counts across selection changes without
+// retaining old documents or reusing counts after an equal-length edit.
+const wordCounts = new WeakMap<EditorState['doc'], ReturnType<typeof countWords>>()
 
 export class MosuEditor {
   readonly view: EditorView
@@ -104,6 +107,7 @@ export class MosuEditor {
   private readonly labelCompartment = new Compartment()
   private sourceModeOn: boolean
   private statusTimer: ReturnType<typeof setTimeout> | null = null
+  private lastComparison?: { doc: EditorState['doc']; text: string; matches: boolean }
   /**
    * 配置面里**可变**的那两项。
    *
@@ -218,11 +222,14 @@ export class MosuEditor {
     const { state } = this.view
     const head = state.selection.main.head
     const line = state.doc.lineAt(head)
-    const { words, characters } = countWords(state.doc.toString())
+    let counts = wordCounts.get(state.doc)
+    if (!counts) {
+      counts = countWords(state.doc.toString())
+      wordCounts.set(state.doc, counts)
+    }
     return {
       stats: {
-        words,
-        characters,
+        ...counts,
         lines: state.doc.lines,
         line: line.number,
         column: head - line.from + 1,
@@ -238,6 +245,25 @@ export class MosuEditor {
     return this.view.state.doc.toString()
   }
 
+  /** Compare the exact Markdown, including line breaks, without joining the document. */
+  matchesDoc(text: string): boolean {
+    const doc = this.view.state.doc
+    // The tab strip asks about every document on each edit. Keep one result
+    // per editor. Saving can change the baseline without changing the buffer.
+    const last = this.lastComparison
+    if (last?.doc === doc && last.text === text) return last.matches
+    this.lastComparison = undefined
+    if (doc.length !== text.length) return false
+    let offset = 0
+    for (const chunk of doc) {
+      if (!text.startsWith(chunk, offset)) break
+      offset += chunk.length
+    }
+    const matches = offset === text.length
+    this.lastComparison = { doc, text, matches }
+    return matches
+  }
+
   /**
    * 换一篇文档。
    *
@@ -245,6 +271,7 @@ export class MosuEditor {
    * 否则用户在 A 文件里按撤销会把 B 文件的内容倒出来。
    */
   setDoc(text: string, options: { readOnly?: boolean } = {}): void {
+    this.lastComparison = undefined
     if (options.readOnly !== undefined) this.options.readOnly = options.readOnly
     this.view.setState(EditorState.create({ doc: text, extensions: this.buildExtensions() }))
     this.options.onStatus?.(this.status())

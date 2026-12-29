@@ -164,3 +164,49 @@ test('拼音组合中的 Enter 不跳转，结束后才导航', async ({ page })
   await field.press('Enter')
   await expect(panel.getByRole('status')).toHaveText('1 / 2')
 })
+
+test('窄窗三语查找保留输入空间，替换操作只占一行', async ({ app, page, userDataDir }) => {
+  const dir = path.join(userDataDir, 'notes')
+  await mkdir(dir)
+  await stubOpenDialog(app, [dir])
+  await clickMenu(app, ['文件', '打开文件夹…'])
+  await clickMenu(app, ['视图', '大纲'])
+  const win = await app.browserWindow(page)
+  await win.evaluate((w) => w.setContentSize(520, 440))
+  await win.dispose()
+  await pasteText(page, '晨光 '.repeat(1002))
+  await page.keyboard.press('ControlOrMeta+f')
+  const panel = page.locator('.cm-search')
+  await panel.locator('[main-field]').fill('晨光')
+  await panel.locator('[data-action=expand]').click()
+  await panel.locator('input[name=replace]').fill('朝阳')
+  await openSettings(app)
+  for (const lang of ['en', 'ja', 'zh-CN']) {
+    await page.locator('select[name=language]').selectOption(lang)
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    await expect(panel.getByRole('status')).toContainText('1000+')
+    const size = await panel.evaluate((el) => {
+      const input = el.querySelector('[main-field]')!.getBoundingClientRect()
+      const replace = el.querySelector('[name=replace]')!.getBoundingClientRect()
+      const all = el.querySelector('[data-action=replaceAll]')!.getBoundingClientRect()
+      return {
+        height: el.clientHeight,
+        width: input.width,
+        row: Math.abs(replace.top - all.top),
+        overflow: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect.soft(size.width).toBeGreaterThanOrEqual(105)
+    expect.soft(size.height).toBeLessThanOrEqual(120)
+    expect.soft(size.row).toBeLessThan(3)
+    expect.soft(size.overflow).toBe(0)
+  }
+  await page.keyboard.press('Escape')
+  await panel.locator('[data-action=replaceAll]').click()
+  await expect(panel.getByRole('status')).toHaveText('没有匹配')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ControlOrMeta+z')
+  await page.keyboard.press('ControlOrMeta+f')
+  await panel.locator('[main-field]').fill('晨光')
+  await expect(panel.getByRole('status')).toContainText('1000+')
+})

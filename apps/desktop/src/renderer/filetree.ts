@@ -102,6 +102,7 @@ export class FileTreePanel {
   private readonly filterInput: HTMLInputElement
   private readonly list: HTMLElement
   private folderPath: string | null = null
+  private revision = 0
   /** 已经展开的目录。刷新时靠它把树恢复成原来的形状。 */
   private readonly expanded = new Set<string>()
   private activePath: string | null = null
@@ -164,12 +165,28 @@ export class FileTreePanel {
       this.filter = this.filterInput.value.trim().toLowerCase()
       void this.refresh()
     })
+    this.filterInput.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.key !== 'ArrowDown') return
+      const first = this.list.querySelector<HTMLElement>('[data-path]')
+      if (first) {
+        event.preventDefault()
+        first.focus()
+      }
+    })
     this.root.appendChild(this.filterInput)
 
     this.list = document.createElement('div')
     this.list.className = 'mosu-files__list'
     this.list.setAttribute('role', 'tree')
     this.root.appendChild(this.list)
+    this.list.addEventListener('keydown', (event) => this.navigate(event))
+    this.list.addEventListener('focusin', (event) => {
+      const row = this.nodeOf(event.target)
+      if (!row) return
+      const previous = this.list.querySelector<HTMLElement>('[tabindex="0"]')
+      if (previous) previous.tabIndex = -1
+      row.tabIndex = 0
+    })
 
     this.list.addEventListener('click', (event) => {
       const node = this.nodeOf(event.target)
@@ -200,6 +217,51 @@ export class FileTreePanel {
     return target.closest<HTMLElement>('[data-path]')
   }
 
+  private navigate(event: KeyboardEvent): void {
+    const row = this.nodeOf(event.target)
+    if (!row || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return
+    const rows = Array.from(this.list.querySelectorAll<HTMLElement>('[data-path]'))
+    const index = rows.indexOf(row)
+    const level = Number(row.getAttribute('aria-level'))
+    const expanded = row.getAttribute('aria-expanded')
+    let target: HTMLElement | undefined
+    switch (event.key) {
+      case 'ArrowDown':
+        target = rows[index + 1]
+        break
+      case 'ArrowUp':
+        target = rows[index - 1]
+        break
+      case 'Home':
+        target = rows[0]
+        break
+      case 'End':
+        target = rows.at(-1)
+        break
+      case 'ArrowRight':
+        if (expanded === 'false') row.click()
+        else if (Number(rows[index + 1]?.getAttribute('aria-level')) > level)
+          target = rows[index + 1]
+        break
+      case 'ArrowLeft':
+        if (expanded === 'true') row.click()
+        else
+          target = rows
+            .slice(0, index)
+            .reverse()
+            .find((item) => Number(item.getAttribute('aria-level')) < level)
+        break
+      case 'Enter':
+      case ' ':
+        row.click()
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    target?.focus()
+  }
+
   folder(): string | null {
     return this.folderPath
   }
@@ -211,6 +273,7 @@ export class FileTreePanel {
   /** 打开一个工作区目录。 */
   async openFolder(dir: string): Promise<void> {
     this.folderPath = dir
+    this.list.replaceChildren()
     this.expanded.clear()
     this.expanded.add(dir)
     this.titles.clear()
@@ -218,12 +281,14 @@ export class FileTreePanel {
     this.filterInput.value = ''
     this.title.textContent = basename(dir) || dir
     this.title.title = dir
+    this.list.setAttribute('aria-label', this.title.textContent)
     this.root.hidden = false
     await this.refresh()
-    this.options.onFolderChange()
+    if (this.folderPath === dir) this.options.onFolderChange()
   }
 
   closeFolder(): void {
+    this.revision++
     this.folderPath = null
     this.expanded.clear()
     this.titles.clear()
@@ -242,7 +307,11 @@ export class FileTreePanel {
   setActive(path: string | null): void {
     this.activePath = path
     for (const node of this.list.querySelectorAll<HTMLElement>('[data-path]')) {
-      node.classList.toggle('is-active', node.dataset['path'] === path)
+      const current = node.dataset['path'] === path
+      if (node.classList.contains('is-active') === current) continue
+      node.classList.toggle('is-active', current)
+      if (current) node.setAttribute('aria-current', 'page')
+      else node.removeAttribute('aria-current')
     }
   }
 
@@ -264,9 +333,23 @@ export class FileTreePanel {
 
   async refresh(): Promise<void> {
     if (!this.folderPath) return
-    const children = await this.renderLevel(this.folderPath, 0)
+    const revision = ++this.revision
+    const batches: DirEntry[][] = []
+    const children = await this.renderLevel(this.folderPath, 0, revision, batches)
+    if (revision !== this.revision) return
+    // Only restore keyboard focus if it was still in the tree when the read finished.
+    const focused = this.list.contains(document.activeElement)
+    const previous = this.list.querySelector<HTMLElement>('[tabindex="0"]')?.dataset['path']
     this.list.replaceChildren(...children)
     this.setActive(this.activePath)
+    const next =
+      children.find((row) => row.dataset['path'] && row.dataset['path'] === previous) ??
+      children.find((row) => row.classList.contains('is-active')) ??
+      children.find((row) => row.dataset['path'])
+    if (next) next.tabIndex = 0
+    if (focused && !this.editing) (next ?? this.filterInput).focus()
+    // Attach all rows first so fast title reads cannot update a detached tree.
+    for (const batch of batches) void this.loadTitles(batch, revision)
   }
 
   private async toggleDir(dir: string): Promise<void> {
@@ -301,18 +384,25 @@ export class FileTreePanel {
    * 读目录失败（权限、目录刚被删）时渲染成一个「读不出来」的条目而不是抛错：
    * 树里有一个坏目录，不该让整棵树消失（原则 P2）。
    */
-  private async renderLevel(dir: string, depth: number): Promise<HTMLElement[]> {
+  private async renderLevel(
+    dir: string,
+    depth: number,
+    revision: number,
+    batches: DirEntry[][],
+  ): Promise<HTMLElement[]> {
     let entries: DirEntry[]
     try {
       entries = (await this.options.list(dir)).filter((entry) => !isHidden(entry))
     } catch {
       return [this.makeMessage(t('panel.files.unreadable'), depth)]
     }
+    if (revision !== this.revision) return []
     entries.sort(this.compare)
 
-    // 标题异步补：先按文件名把树画出来，回来了再就地替换。
-    // 等标题的话展开目录会先白一下，而那是用户最没耐心的一刻
-    void this.loadTitles(entries)
+    // A filtered-out row cannot be relabelled after the fact.
+    if (this.filter) await this.loadTitles(entries, revision)
+    else batches.push(entries)
+    if (revision !== this.revision) return []
 
     const nodes: HTMLElement[] = []
     for (const entry of entries) {
@@ -322,7 +412,8 @@ export class FileTreePanel {
         nodes[nodes.length - 1] = this.makeInput(entry, depth)
       }
       if (entry.kind === 'directory' && this.expanded.has(entry.path)) {
-        nodes.push(...(await this.renderLevel(entry.path, depth + 1)))
+        nodes.push(...(await this.renderLevel(entry.path, depth + 1, revision, batches)))
+        if (revision !== this.revision) return []
       }
     }
 
@@ -357,7 +448,7 @@ export class FileTreePanel {
   }
 
   /** 批量补标题，回来之后只重画标签，不重建整棵树。 */
-  private async loadTitles(entries: readonly DirEntry[]): Promise<void> {
+  private async loadTitles(entries: readonly DirEntry[], revision: number): Promise<void> {
     const wanted = entries
       .filter((entry) => isMarkdown(entry) && !this.titles.has(entry.path))
       .map((entry) => entry.path)
@@ -371,12 +462,13 @@ export class FileTreePanel {
       return
     }
 
+    if (revision !== this.revision) return
     let changed = false
     for (const [path, title] of Object.entries(found)) {
       if (this.titles.get(path) !== title) changed = true
       this.titles.set(path, title)
     }
-    if (!changed) return
+    if (!changed || this.filter) return
 
     for (const node of this.list.querySelectorAll<HTMLElement>('[data-path]')) {
       const path = node.dataset['path'] as string
@@ -416,7 +508,9 @@ export class FileTreePanel {
     node.dataset['path'] = entry.path
     node.dataset['kind'] = entry.kind
     node.setAttribute('role', 'treeitem')
-    node.style.paddingLeft = `${8 + depth * 14}px`
+    node.setAttribute('aria-level', String(depth + 1))
+    node.tabIndex = -1
+    node.style.paddingLeft = `min(${6 + depth * 14}px, 30%)`
     if (isDir) node.setAttribute('aria-expanded', String(this.expanded.has(entry.path)))
 
     const arrow = document.createElement('span')
@@ -446,7 +540,7 @@ export class FileTreePanel {
   private makeInput(entry: DirEntry | null, depth: number): HTMLElement {
     const row = document.createElement('div')
     row.className = 'mosu-files__item mosu-files__item--editing'
-    row.style.paddingLeft = `${8 + depth * 14}px`
+    row.style.paddingLeft = `min(${6 + depth * 14}px, 30%)`
 
     const input = document.createElement('input')
     input.type = 'text'
@@ -586,7 +680,7 @@ export class FileTreePanel {
   private makeMessage(text: string, depth: number): HTMLElement {
     const node = document.createElement('div')
     node.className = 'mosu-files__empty'
-    node.style.paddingLeft = `${8 + depth * 14}px`
+    node.style.paddingLeft = `min(${10 + depth * 14}px, 30%)`
     node.textContent = text
     return node
   }

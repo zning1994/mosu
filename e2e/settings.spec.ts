@@ -61,6 +61,32 @@ test('Esc 与点遮罩都能关，关掉之后焦点回编辑器', async ({ app,
   await resetDoc(page)
 })
 
+test('点设置标题后 Esc 仍然关闭面板并返回正文', async ({ app, page }) => {
+  await openSettings(app, page)
+  await page.locator('.mosu-settings__title').click()
+  await expect(page.locator('.mosu-settings')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.mosu-settings')).toBeHidden({ timeout: 1500 })
+  await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('设置面板的正反向 Tab 都停留在面板内', async ({ app, page }) => {
+  await openSettings(app, page)
+  const first = page.locator('.mosu-settings__close')
+  const last = page.locator('.mosu-settings__reset')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect.soft(last).toBeFocused({ timeout: 1500 })
+  await last.focus()
+  await page.keyboard.press('Tab')
+  await expect.soft(first).toBeFocused({ timeout: 1500 })
+  await first.focus()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.mosu-settings__control').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-content')).toBeFocused()
+})
+
 test('改主题当场生效', async ({ app, page }) => {
   await openSettings(app, page)
   await control(page, '主题').selectOption('dark')
@@ -150,4 +176,29 @@ test('默认视图模式只影响新标签，不动已经开着的', async ({ ap
   await page.keyboard.press('Escape')
   await clickMenu(app, ['文件', '关闭标签页'])
   await resetDoc(page)
+})
+
+test('矮窗口设置页滚动时保留分组标题，下拉框对齐且无横滚', async ({ app, page }) => {
+  const win = await app.browserWindow(page)
+  await win.evaluate((w) => w.setContentSize(520, 420))
+  await win.dispose()
+  await openSettings(app, page)
+  const body = page.locator('.mosu-settings__body')
+  const left = await body
+    .locator('select')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left))
+  expect.soft(Math.max(...left) - Math.min(...left)).toBeLessThan(1)
+  const stats = await body.evaluate((panel) => {
+    const heading = panel.querySelectorAll('.mosu-settings__section-title')[1]!
+    panel.scrollTop +=
+      heading.getBoundingClientRect().top - panel.getBoundingClientRect().top + 55
+    return {
+      delta: heading.getBoundingClientRect().top - panel.getBoundingClientRect().top,
+      overflow: panel.scrollWidth - panel.clientWidth,
+      visible: panel.clientHeight / innerHeight,
+    }
+  })
+  expect.soft(Math.abs(stats.delta)).toBeLessThan(2)
+  expect.soft(stats.visible).toBeGreaterThan(0.65)
+  expect(stats.overflow).toBe(0)
 })

@@ -67,6 +67,9 @@ export function createSearchPanel(view: EditorView): Panel {
   const replacement = field('replace')
   const status = document.createElement('span')
   status.setAttribute('role', 'status')
+  const compact = document.createElement('span')
+  compact.className = 'mosu-find-count'
+  compact.setAttribute('aria-hidden', 'true')
   const expand = button(
     'expand',
     () => {
@@ -106,11 +109,10 @@ export function createSearchPanel(view: EditorView): Panel {
   const layout = group(
     'mosu-find-layout',
     expand,
-    group('mosu-find-field', search, status),
+    group('mosu-find-field', search, status, compact),
     tools,
     close,
-    replacement,
-    actions,
+    group('mosu-find-replace', replacement, actions),
   )
   const dom = group('cm-search mosu-find', layout)
   let matches: { from: number; to: number }[] = []
@@ -172,6 +174,9 @@ export function createSearchPanel(view: EditorView): Panel {
       else message = view.state.phrase(n === 1 ? '$ match' : '$ matches', total)
     }
     if (status.textContent !== message) status.textContent = message
+    // Preserve the localized live region when only the number fits beside the query.
+    const short = n > 0 && index < 0 ? total : ''
+    if (compact.textContent !== short) compact.textContent = short
     search.setAttribute('aria-invalid', String(invalid))
     prev.disabled = next.disabled = replace.disabled = all.disabled = n === 0
     select.disabled = !n || n > limit
